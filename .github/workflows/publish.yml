@@ -85,5 +85,5 @@ jobs:
           file: demo/Dockerfile
           push: true
           tags: |
-            ghcr.io/camptocamp/etter-demo:latest
-            ghcr.io/camptocamp/etter-demo:${{ github.sha }}
+            ghcr.io/geoblocks/etter-demo:latest
+            ghcr.io/geoblocks/etter-demo:${{ github.sha }}
