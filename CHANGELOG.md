@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/geoblocks/etter/compare/v0.10.0...v0.11.0) (2026-12-03)
+
+
+### Features
+
+* **demo:** split app config and add deployment images ([#406](https://github.com/geoblocks/etter/issues/406)) ([09972e1](https://github.com/geoblocks/etter/commit/09972e1d081202859fce09ac5237f7f5d9d69ebb))
+
 ## [0.10.0](https://github.com/geoblocks/etter/compare/v0.9.0...v0.10.0) (2026-11-19)
 
 
