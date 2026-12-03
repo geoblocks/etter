@@ -62,12 +62,19 @@ jobs:
       - name: Publish to PyPI
         run: uv publish
 
-  publish-demo-image:
-    name: Build & push demo Docker image
+  publish-demo-images:
+    name: Build & push demo images
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    strategy:
+      matrix:
+        include:
+          - target: runtime
+            image: etter-demo
+          - target: loader
+            image: etter-demo-loader
 
     steps:
       - uses: actions/checkout@v7
@@ -81,12 +88,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push demo image
+      - name: Build and push ${{ matrix.image }}
         uses: docker/build-push-action@v6
         with:
           context: .
           file: demo/Dockerfile
+          target: ${{ matrix.target }}
           push: true
           tags: |
-            ghcr.io/geoblocks/etter-demo:latest
-            ghcr.io/geoblocks/etter-demo:${{ github.sha }}
+            ghcr.io/geoblocks/${{ matrix.image }}:latest
+            ghcr.io/geoblocks/${{ matrix.image }}:${{ github.sha }}

@@ -2,14 +2,14 @@ services:
   postgis:
     image: postgis/postgis:18-3.6
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-geodata}
+    ports:
+      - "5432:5432"
     volumes:
       - postgis_data:/var/lib/postgresql
       - ./initdb:/docker-entrypoint-initdb.d:ro
-    ports:
-      - "5432:5432"
     healthcheck:
       test:
         [
@@ -25,8 +25,9 @@ services:
     build:
       context: ..
       dockerfile: demo/Dockerfile
-    command: >
-      uv run python scripts/load_data_postgis.py
+      target: loader
+    env_file:
+      - .env
     environment:
       ETTER_DB_URL: >-
         postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB:-geodata}
@@ -34,36 +35,37 @@ services:
       IGN_BDCARTO_PATH: /data/bdcarto
       SWISSNAMES3D_TABLE: ${SWISSNAMES3D_TABLE:-swissnames3d}
       IGN_BDCARTO_TABLE: ${IGN_BDCARTO_TABLE:-ign_bdcarto}
-      IF_EXISTS: ${IF_EXISTS:-replace}
+      DB_SCHEMA: ${DB_SCHEMA:-public}
     volumes:
       - ../data:/data:ro
-      - ../scripts:/app/scripts:ro
     depends_on:
       postgis:
         condition: service_healthy
+    profiles: ["seed"]
     restart: "no"
 
   api:
     build:
       context: ..
       dockerfile: demo/Dockerfile
+      target: runtime
     ports:
       - "8000:8000"
+    env_file:
+      - .env
     environment:
-      LLM_API_KEY: ${LLM_API_KEY}
-      LLM_MODEL: ${LLM_MODEL:-gpt-4o}
-      # PostGIS mode: set ETTER_DB_URL to use PostGISDataSource
       ETTER_DB_URL: >-
         postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB:-geodata}
       SWISSNAMES3D_TABLE: ${SWISSNAMES3D_TABLE:-swissnames3d}
       IGN_BDCARTO_TABLE: ${IGN_BDCARTO_TABLE:-ign_bdcarto}
+      DB_SCHEMA: ${DB_SCHEMA:-public}
     healthcheck:
       test:
         [
           "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://localhost:8000/')",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)",
         ]
       interval: 5s
       timeout: 10s
@@ -71,29 +73,6 @@ services:
       start_period: 30s
     depends_on:
       postgis:
-        condition: service_healthy
-      data-loader:
-        condition: service_completed_successfully
-    restart: unless-stopped
-
-  ts-server:
-    build:
-      context: ..
-      dockerfile: demo/etter-mcp-app/Dockerfile
-      target: ts-server
-    ports:
-      - "3002:3002"
-    environment:
-      - PYTHON_API_URL=http://api:8000
-      - PORT=3002
-    healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3002/health"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    depends_on:
-      api:
         condition: service_healthy
     restart: unless-stopped
 

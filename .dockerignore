@@ -1,3 +1,4 @@
+**/.env
 **/__pycache__/
 **/*.py[cod]
 **/*.egg-info/
@@ -6,8 +7,11 @@
 .git/
 .github/
 .venv/
-node_modules/
-etter-mcp-app/node_modules/
-etter-mcp-app/dist/
+data/
+docs/
+images/
 tests/
-.env
+demo/tests/
+demo/etter-mcp-app/node_modules/
+demo/etter-mcp-app/dist/
+dist/

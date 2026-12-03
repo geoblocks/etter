@@ -1,5 +1,8 @@
 # etter MCP App
 
+> Experimental. This app is not part of the production demo images and is not deployed.
+> The production demo exposes the REST API and static frontend only.
+
 MCP App that exposes the `parse_geo_query` tool with an embedded OpenLayers map UI.
 
 ## Why two servers
@@ -21,9 +24,8 @@ MCP Host (VS Code / Claude Desktop)
              │  POST /api/query  (HTTP)
              ▼
 ┌──────────────────────────────────┐
-│  demo/main.py  (Python, :8000)   │  ← FastAPI + FastMCP + uvicorn
+│  demo/main.py  (Python, :8000)   │  ← FastAPI + uvicorn
 │  /api/query  REST endpoint       │
-│  /mcp        native MCP endpoint │
 │  /           static frontend     │
 └──────────────────────────────────┘
 ```
@@ -36,9 +38,8 @@ MCP Host (VS Code / Claude Desktop)
 
 **demo/main.py**
 
-- Loads the `etter` package, SwissNames3D data, and a LangChain `init_chat_model` instance.
+- Loads the `etter` package, PostGIS data, and a LangChain `init_chat_model` instance.
 - Exposes `POST /api/query` (consumed by the TS proxy) and `POST /api/query/stream` (SSE streaming variant).
-- Mounts a native MCP endpoint at `/mcp` via FastMCP — useful when the map panel is not needed and you want to avoid the Node dependency entirely.
 - Returns a `QueryResponse` containing the parsed `GeoQuery` and a GeoJSON `FeatureCollection`.
 
 **src/mcp-app.ts** (browser)
@@ -84,42 +85,18 @@ Add the server to `.vscode/mcp.json` (or the equivalent config for your MCP clie
 }
 ```
 
-To use the native MCP endpoint directly (no map UI, no Node dependency):
-
-```json
-{
-  "servers": {
-    "etter": {
-      "url": "http://127.0.0.1:8000/mcp/",
-      "type": "http"
-    }
-  }
-}
-```
-
 ## Docker
 
-Build context must be the **repo root** (the Dockerfile copies `etter/` and `pyproject.toml`).
-
-```bash
-cd demo
-cp .env.example .env   # fill in LLM_API_KEY and POSTGRES_* values
-docker compose up --build
-```
-
-| Service          | Port | Description                                 |
-| ---------------- | ---- | ------------------------------------------- |
-| `python-backend` | 8000 | FastAPI / uvicorn (REST + MCP)              |
-| `ts-server`      | 3002 | Node MCP proxy - connect your MCP host here |
-
-The SwissNames3D data directory (`../../data` relative to `docker-compose.yml`) is mounted read-only into the Python container at `/data`.
+This app is not built by the production demo workflow. The production images are
+`etter-demo` (API and static frontend) and `etter-demo-loader` (PostGIS loader), built from
+`demo/Dockerfile`.
 
 ## Environment variables
 
 | Variable            | Default                 | Description                                     |
 | ------------------- | ----------------------- | ----------------------------------------------- |
 | `LLM_API_KEY`       | -                       | Required. Passed to LangChain.                  |
-| `LLM_MODEL`         | -                       | The model to use with LangChain.                |
-| `SWISSNAMES3D_PATH` | `data`                  | Path to the SwissNames3D shapefiles.            |
+| `LLM_MODEL`         | `gpt-4o`                | The model to use with LangChain.                |
+| `ETTER_DB_URL`      | -                       | Required. SQLAlchemy PostGIS connection URL.    |
 | `PORT`              | `3002`                  | Port for the Node (TS) server.                  |
 | `PYTHON_API_URL`    | `http://127.0.0.1:8000` | URL of the Python backend, read by `server.ts`. |

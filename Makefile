@@ -1,4 +1,4 @@
-.PHONY: help install test lint format clean repl demo docs-preview smoke-test
+.PHONY: help install test lint format clean repl demo demo-composition demo-seed docker-build docker-build-loader docs-preview smoke-test
 
 help:
 	@echo "Setup:"
@@ -10,8 +10,11 @@ help:
 	@echo ""
 	@echo "Running:"
 	@echo "  make repl             	Run interactive REPL"
-	@echo "  make demo             	Run the demo app"
+	@echo "  make demo             	Run the demo app (requires ETTER_DB_URL)"
 	@echo "  make demo-composition 	Run the demo app with Docker Compose"
+	@echo "  make demo-seed        	Load demo data into the Compose PostGIS database"
+	@echo "  make docker-build     	Build the etter-demo runtime image"
+	@echo "  make docker-build-loader 	Build the etter-demo-loader image"
 	@echo ""
 	@echo "Docs:"
 	@echo "  make docs-preview     	Build and preview the documentation site"
@@ -50,7 +53,17 @@ demo:
 	uv run uvicorn demo.main:app --port 8000 --reload
 
 demo-composition:
+	docker compose -f demo/docker-compose.yml --profile seed run --build --rm --user "$$(id -u):$$(id -g)" data-loader
 	docker compose -f demo/docker-compose.yml up --build -d
+
+demo-seed:
+	docker compose -f demo/docker-compose.yml --profile seed run --build --rm --user "$$(id -u):$$(id -g)" data-loader
+
+docker-build:
+	docker build -f demo/Dockerfile --target runtime -t etter-demo .
+
+docker-build-loader:
+	docker build -f demo/Dockerfile --target loader -t etter-demo-loader .
 
 download-data: $(DATA_PKT)
 

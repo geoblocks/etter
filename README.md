@@ -83,12 +83,13 @@ uv sync --extra dev
 
 ## Demos
 
-For all the demos, set a valid model name and API key in `.env` file:
+For all the demos, set a valid model name, API key, and PostGIS connection URL in `.env`:
 
 ```bash
 cat <<EOF > .env
 LLM_API_KEY="sk-..."
 LLM_MODEL="gpt-4o"
+ETTER_DB_URL="postgresql+psycopg2://user:pass@localhost:5432/geodata"
 EOF
 ```
 
@@ -102,13 +103,17 @@ uv run python repl.py
 
 ### Demo API Server
 
-A FastAPI demo server is available that combines query parsing with geographic resolution using SwissNames3D data.
+A FastAPI demo server combines query parsing with geographic resolution against PostGIS.
 
 ```bash
 uv run uvicorn demo.main:app --port 8000 --reload
 ```
 
 The API will be available at [http://localhost:8000](http://localhost:8000).
+
+The demo also ships as two Docker images: `etter-demo` for the API and static frontend, and
+`etter-demo-loader` for loading SwissNames3D and IGN BD-CARTO into PostGIS. See
+[`demo/README.md`](demo/README.md) for build and run instructions.
 
 ## Quick Start
 
