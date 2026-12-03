@@ -53,11 +53,11 @@ demo:
 	uv run uvicorn demo.main:app --port 8000 --reload
 
 demo-composition:
-	docker compose -f demo/docker-compose.yml --profile seed run --build --rm data-loader
+	docker compose -f demo/docker-compose.yml --profile seed run --build --rm --user "$$(id -u):$$(id -g)" data-loader
 	docker compose -f demo/docker-compose.yml up --build -d
 
 demo-seed:
-	docker compose -f demo/docker-compose.yml --profile seed run --build --rm data-loader
+	docker compose -f demo/docker-compose.yml --profile seed run --build --rm --user "$$(id -u):$$(id -g)" data-loader
 
 docker-build:
 	docker build -f demo/Dockerfile --target runtime -t etter-demo .

@@ -80,6 +80,17 @@ and directories mode 755. If a file cannot be read, the loader prints the curren
 unreadable path, its mode and owner, and the original error before exiting nonzero. On
 Kubernetes, set `fsGroup` or `runAsUser` to match the dataset owner.
 
+For local datasets owned by your user, run the loader with your UID:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" \
+  -e ETTER_DB_URL=postgresql+psycopg2://user:pass@host:5432/geodata \
+  -e SWISSNAMES3D_PATH=/data \
+  -e IGN_BDCARTO_PATH=/data/bdcarto \
+  -v "$PWD/data:/data:ro" \
+  etter-demo-loader
+```
+
 ## Environment variables
 
 Runtime:
@@ -120,7 +131,7 @@ cd demo
 cp .env.example .env
 # set LLM_API_KEY and POSTGRES_* in .env
 
-docker compose --profile seed run --build --rm data-loader
+docker compose --profile seed run --build --rm --user "$(id -u):$(id -g)" data-loader
 docker compose up --build
 ```
 
