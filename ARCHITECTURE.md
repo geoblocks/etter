@@ -353,10 +353,11 @@ etter/
 └── __init__.py            # Public exports
 
 demo/
-├── main.py                # FastAPI demo server (file-based or PostGIS mode)
-├── Dockerfile             # Image for the FastAPI service
-├── docker-compose.yml     # PostGIS demo stack (see below)
-├── etter-mcp-app/         # MCP client demo application
+├── main.py                # FastAPI entrypoint
+├── app/                   # Config, PostGIS context, routes, schemas
+├── Dockerfile             # runtime and loader image targets
+├── docker-compose.yml     # Local PostGIS development stack
+├── etter-mcp-app/         # Experimental MCP app (not deployed)
 └── static/                # OpenLayers map UI
 
 scripts/
@@ -376,8 +377,8 @@ demo using PostGIS as the geodata backend.
 | Service | Image / Build | Purpose |
 |---|---|---|
 | `postgis` | `postgis/postgis:18-3.6` | PostgreSQL 18 + PostGIS; stores data in `/var/lib/postgresql` |
-| `data-loader` | `demo/Dockerfile` | One-shot container; runs `scripts/load_data_postgis.py` then exits |
-| `api` | `demo/Dockerfile` | FastAPI server; starts after `data-loader` completes successfully |
+| `data-loader` | `demo/Dockerfile`, `loader` target | One-shot container; runs `scripts/load_data_postgis.py` then exits. Enabled with the `seed` profile |
+| `api` | `demo/Dockerfile`, `runtime` target | FastAPI server; serves REST, SSE, and the static frontend |
 
 ### Normalized Table Schema
 
@@ -410,11 +411,14 @@ load time.
 make download-data          # SwissNames3D shapefiles → data/
 make download-data-ign      # IGN BD-CARTO gpkg files → data/bdcarto/
 
-# 2. Set your API key and model
-export LLM_API_KEY=sk-...
-export LLM_MODEL=gpt-4o
+# 2. Create the local Compose environment
+cp demo/.env.example demo/.env
+# set LLM_API_KEY and POSTGRES_* in demo/.env
 
-# 3. Start the full stack
+# 3. Load the data once
+docker compose -f demo/docker-compose.yml --profile seed run --build --rm data-loader
+
+# 4. Start the API
 docker compose -f demo/docker-compose.yml up
 
 # The API is available at http://localhost:8000
@@ -424,20 +428,15 @@ docker compose -f demo/docker-compose.yml up
 
 | Variable | Default | Description |
 |---|---|---|
-| `ETTER_DB_URL` | — | SQLAlchemy connection URL; enables PostGIS mode in `demo/main.py` |
-| `POSTGRES_USER` | `etter` | PostgreSQL user |
-| `POSTGRES_PASSWORD` | `etter` | PostgreSQL password |
+| `ETTER_DB_URL` | — | SQLAlchemy PostGIS connection URL (required) |
+| `POSTGRES_USER` | — | PostgreSQL user for the local Compose stack |
+| `POSTGRES_PASSWORD` | — | PostgreSQL password for the local Compose stack |
 | `POSTGRES_DB` | `geodata` | PostgreSQL database name |
 | `SWISSNAMES3D_TABLE` | `swissnames3d` | Target table for SwissNames3D |
 | `IGN_BDCARTO_TABLE` | `ign_bdcarto` | Target table for IGN BD-CARTO |
 | `DB_SCHEMA` | `public` | PostgreSQL schema |
 
-### Demo Mode Selection
-
-`demo/main.py` auto-detects which mode to use:
-
-- **PostGIS mode** — when `ETTER_DB_URL` is set (used by docker-compose)
-- **File mode** — when `ETTER_DB_URL` is absent (original behaviour; uses `SWISSNAMES3D_PATH` / `IGN_BDCARTO_PATH`)
+The demo API always uses PostGIS. File-backed datasources are used only by the loader.
 
 ---
 
@@ -466,8 +465,8 @@ results = source.search("Lausanne", type="city")
 
 - **LLM**: Provider, Model, Temperature
 - **Spatial**: Default distances, buffer offsets
-- **Datasource (file mode)**: Path to SwissNames3D shapefiles / IGN BD-CARTO GeoPackages
-- **Datasource (PostGIS mode)**: SQLAlchemy connection URL + table names
+- **Datasource (demo API)**: SQLAlchemy PostGIS connection URL + table names
+- **Loader**: Paths to SwissNames3D shapefiles / IGN BD-CARTO GeoPackages
 
 ---
 
@@ -482,7 +481,7 @@ All three layers are **fully implemented and integrated**:
   - `PostGISDataSource` — generic PostGIS table → WGS84 GeoJSON (DB-agnostic)
   - `CompositeDataSource` — fan-out aggregator
 - ✅ **Layer 3 (Spatial Operations)**: Complete — Transforms geometries using spatial relations (buffers, directional sectors, etc.)
-- ✅ **Integration**: Full end-to-end workflow with demo API server (file mode and PostGIS mode)
+- ✅ **Integration**: Full end-to-end workflow with the PostGIS-backed demo API server
 
 The demo API at `demo/main.py` demonstrates the complete pipeline:
 ```

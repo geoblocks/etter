@@ -45,6 +45,22 @@ files = [
 postgis = [
     "sqlalchemy>=2.0",
 ]
+demo = [
+    "fastapi>=0.135",
+    "uvicorn[standard]>=0.44.0",
+    "langchain>=1.2",
+    "langchain-openai>=1.1.14",
+    "pydantic-settings>=2.14",
+    "sqlalchemy>=2.0",
+    "psycopg2-binary>=2.9",
+]
+loader = [
+    "geopandas>=1.1",
+    "rapidfuzz>=3.14",
+    "sqlalchemy>=2.0",
+    "geoalchemy2>=0.15",
+    "psycopg2-binary>=2.9",
+]
 dev = [
     "langchain>=1.2",
     "langchain-anthropic>=1.5.6",
@@ -57,7 +73,8 @@ dev = [
     "fastapi>=0.135",
     "python-dotenv>=1.2",
     "uvicorn>=0.44.0",
-    "mcp[cli]>=1.27.0",
+    "pydantic-settings>=2.14",
+    "httpx>=0.28",
     "rich>=15.0.0",
     "trio>=0.28",
     # PostGIS integration tests
@@ -86,7 +103,7 @@ include = ["etter"]
 packages = { find = { where = ["."], include = ["etter*"] } }
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "demo/tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

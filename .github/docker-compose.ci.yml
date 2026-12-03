@@ -1,5 +1,5 @@
 # CI override: load the small test fixtures instead of the real datasets.
-# Usage: docker compose -f demo/docker-compose.yml -f .github/docker-compose.ci.yml up
+# Usage: docker compose -f demo/docker-compose.yml -f .github/docker-compose.ci.yml --profile seed run --rm data-loader
 services:
   data-loader:
     environment:

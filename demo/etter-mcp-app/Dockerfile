@@ -7,7 +7,7 @@ COPY demo/etter-mcp-app/ .
 RUN npm run build
 
 # Stage 2: Python FastAPI backend
-FROM python:3.12-slim AS python-backend
+FROM python:3.13-slim AS python-backend
 WORKDIR /app
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
@@ -17,6 +17,7 @@ COPY etter/ ./etter/
 RUN uv sync --frozen --group dev --extra dev
 
 COPY demo/main.py ./demo/main.py
+COPY demo/app/ ./demo/app/
 COPY demo/static/ ./demo/static/
 
 EXPOSE 8000

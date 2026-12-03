@@ -1,4 +1,4 @@
--- Enable extensions strongly recommended for better search results.
--- The pg_trgm extension provides fuzzy string matching, and unaccent helps with diacritics.
+-- Enable extensions used by the demo datasources.
+CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS unaccent;
