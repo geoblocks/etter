@@ -83,7 +83,9 @@ uv sync --extra dev
 
 ## Demos
 
-For all the demos, set a valid model name, API key, and PostGIS connection URL in `.env`:
+A live demo is available at [https://etter.labs.camptocamp.com/](https://etter.labs.camptocamp.com/).
+
+To run the demos locally, set a valid model name, API key, and PostGIS connection URL in `.env`:
 
 ```bash
 cat <<EOF > .env
