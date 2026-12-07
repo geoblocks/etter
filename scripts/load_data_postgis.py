@@ -71,16 +71,50 @@ def _table_has_rows(engine: Engine, schema: str, table: str) -> bool:
         return False
 
 
-def _ensure_database(engine: Engine, schema: str) -> None:
-    with engine.begin() as connection:
-        connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
-        connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))  # noqa: S608
+def _extension_installed(engine: Engine, name: str) -> bool:
+    with engine.connect() as connection:
+        return (
+            connection.execute(
+                text("SELECT 1 FROM pg_extension WHERE extname = :name"),
+                {"name": name},
+            ).first()
+            is not None
+        )
 
-    for extension in ("pg_trgm", "unaccent"):
+
+def _schema_installed(engine: Engine, schema: str) -> bool:
+    with engine.connect() as connection:
+        return (
+            connection.execute(
+                text("SELECT 1 FROM pg_namespace WHERE nspname = :schema"),
+                {"schema": schema},
+            ).first()
+            is not None
+        )
+
+
+def _ensure_database(engine: Engine, schema: str) -> None:
+    if not _schema_installed(engine, schema):
+        try:
+            with engine.begin() as connection:
+                connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))  # noqa: S608
+        except Exception as exc:
+            raise RuntimeError(
+                f"Schema {schema!r} does not exist and could not be created. Ask a database administrator to create it."
+            ) from exc
+
+    for extension, required in (("postgis", True), ("pg_trgm", False), ("unaccent", False)):
+        if _extension_installed(engine, extension):
+            continue
+
         try:
             with engine.begin() as connection:
                 connection.execute(text(f"CREATE EXTENSION IF NOT EXISTS {extension}"))
         except Exception as exc:
+            if required:
+                raise RuntimeError(
+                    f"Required extension {extension!r} is not installed. Ask a database administrator to install it."
+                ) from exc
             print(f"WARNING: could not enable {extension}: {exc}", file=sys.stderr)
 
 
