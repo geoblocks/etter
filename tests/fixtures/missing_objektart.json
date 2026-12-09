@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:EPSG::2056"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "UUID": "uuid-bern-city",
+        "NAME": "Bern",
+        "OBJEKTART": "Ort"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2600000.0,
+          1199000.0
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "UUID": "uuid-bern-untyped",
+        "NAME": "Bern",
+        "OBJEKTART": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          2600100.0,
+          1199000.0
+        ]
+      }
+    }
+  ]
+}

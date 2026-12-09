@@ -14,7 +14,7 @@ from geojson import Feature
 from shapely import force_2d
 from shapely.geometry import mapping
 
-from .geo_dataframe_source import GeoDataFrameSource, _require_files_extra, to_serializable
+from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
 from .location_types import TypeMap, get_matching_types, merge_segments
 from .text import normalize_name
 
@@ -287,7 +287,8 @@ class SwissNames3DSource(GeoDataFrameSource):
         """Return a row's normalized type without building its full Feature (geometry, etc.)."""
         assert self._gdf is not None
         row = self._gdf.iloc[idx]
-        raw_type = str(row[self._type_col]) if self._type_col and row.get(self._type_col) else "unknown"
+        val = row.get(self._type_col) if self._type_col else None
+        raw_type = "unknown" if _is_missing(val) or not val else str(val)
         return _objektart_to_type(raw_type)
 
     def _row_to_feature(self, idx: int) -> Feature:

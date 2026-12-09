@@ -14,7 +14,7 @@ from geojson import Feature
 from shapely import force_2d
 from shapely.geometry import mapping
 
-from .geo_dataframe_source import GeoDataFrameSource, _require_files_extra, to_serializable
+from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
 from .location_types import TypeMap, get_matching_types
 from .text import normalize_name
 
@@ -206,7 +206,8 @@ class SwissBoundaries3DSource(GeoDataFrameSource):
 
         name = str(row[self._name_col])
 
-        raw_type = str(row[self._type_col]) if self._type_col and row.get(self._type_col) else "unknown"
+        val = row.get(self._type_col) if self._type_col else None
+        raw_type = "unknown" if _is_missing(val) or not val else str(val)
         normalized_type = _objektart_to_type(raw_type)
 
         feature_id = str(row[self._id_col]) if self._id_col and row.get(self._id_col) else str(idx)

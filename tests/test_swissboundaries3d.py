@@ -113,6 +113,12 @@ def test_unknown_name(source):
     assert len(results) == 0
 
 
+def test_missing_objektart_is_unknown_type():
+    """A null OBJEKTART, read as NaN, is typed "unknown", not "nan"."""
+    source = SwissBoundaries3DSource(Path(__file__).parent / "fixtures" / "missing_objektart.json")
+    assert source.get_by_id("uuid-bern-untyped")["properties"]["type"] == "unknown"
+
+
 def test_search_type_category_expansion(source):
     """Test that a category type hint expands to all concrete types within that category.
 
