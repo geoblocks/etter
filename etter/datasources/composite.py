@@ -10,12 +10,37 @@ from typing import Protocol, runtime_checkable
 from geojson import Feature
 
 from ..models import GeometryFormat
+from .location_types import TYPE_HINT_IGNORED, get_hinted_types
 from .protocol import GeoDataSource
+from .text import normalize_name
 
 
 def _format_arg(geometry_format: GeometryFormat) -> dict[str, GeometryFormat]:
     """Return the geometry format argument for a source: none for GeoJSON, so a source without the parameter works."""
     return {} if geometry_format == "geojson" else {"geometry_format": geometry_format}
+
+
+def _without_ignored_hints(merged: list[Feature], name: str, type: str | None) -> list[Feature]:
+    """
+    Drop the features a source returned despite the *type* hint when another source has one of that type.
+
+    A source with no feature of the hinted type returns its exact-name matches of any type,
+    marked: they are dropped when another source has a feature of the hinted type whose name
+    contains the query's words, as a source does on its own rows. A fuzzy match of the hinted
+    type is likely another place: the exact names stay.
+    """
+    if type is None:
+        return merged
+    hinted_types = get_hinted_types(type)
+    words = set(normalize_name(name).split())
+    # A custom source may return a feature without properties.
+    properties = [f.get("properties") or {} for f in merged]
+    if any(
+        p.get("type") in hinted_types and words <= set(normalize_name(str(p.get("name", ""))).split())
+        for p in properties
+    ):
+        return [f for f, p in zip(merged, properties, strict=True) if not p.get(TYPE_HINT_IGNORED)]
+    return merged
 
 
 @runtime_checkable
@@ -81,7 +106,11 @@ class CompositeDataSource:
 
         Args:
             name: Location name to search for.
-            type: Optional type hint passed through to every source.
+            type: Optional type hint passed through to every source. The features a
+                  source returned despite the hint (marked ``type_hint_ignored``) are
+                  dropped when another source has a feature of the hinted type whose
+                  name contains all the words of *name*. They are kept beside a fuzzy
+                  match of the hinted type.
             max_results: Maximum results per source.
             geometry_format: Format of the features' geometries, passed to every source. Not
                 passed when "geojson", so that a source written before the parameter still works.
@@ -94,7 +123,7 @@ class CompositeDataSource:
         for source in self._sources:
             merged.extend(source.search(name, type=type, max_results=max_results, **_format_arg(geometry_format)))
 
-        return merged
+        return _without_ignored_hints(merged, name, type)
 
     async def asearch(
         self,
@@ -115,7 +144,7 @@ class CompositeDataSource:
                 for source in self._sources
             )
         )
-        return [feature for features in results for feature in features]
+        return _without_ignored_hints([feature for features in results for feature in features], name, type)
 
     def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """

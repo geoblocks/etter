@@ -103,7 +103,7 @@ area = apply_spatial_relation(
 # area is a GeoJSON geometry dict (WGS84): a 90° sector north of Lausanne
 ```
 
-`search` returns candidates ranked by relevance; picking the first one is the simplest strategy, but you can also let the user choose. Passing `type` filters the candidates, so if the LLM inferred the wrong type the list can be empty — retry without it (see [Type System](./datasources#type-system)). If one place is split across several records, pass the list of their geometries instead — they are unioned before the relation is applied.
+`search` returns candidates ranked by relevance; picking the first one is the simplest strategy, but you can also let the user choose. Passing `type` filters the candidates, so if the LLM inferred the wrong type the list can be empty — retry without it. When the name matches exactly but not with that type, and no name of that type contains it, the exact matches are returned whatever their type, marked `type_hint_ignored` in their `properties` (see [Type System](./datasources#type-system)). If one place is split across several records, pass the list of their geometries instead — they are unioned before the relation is applied.
 
 The datasource is optional. `apply_spatial_relation` takes any GeoJSON geometry in WGS84, so if your application already resolves place names (your own gazetteer, a geocoding API, a database lookup), hand its geometry over and let etter build the search area:
 
