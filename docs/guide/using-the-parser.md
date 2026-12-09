@@ -39,7 +39,7 @@ Pass your datasource to the parser so the prompt lists the concrete types it con
 parser = GeoFilterParser(llm=llm, datasource=source)
 ```
 
-The LLM then picks `reference_location.type` from types your datasource actually has. This matters because [`search` filters by type](./datasources#type-system): a type the datasource doesn't know returns no results. The parser only calls `source.get_available_types()`; it never searches the datasource itself.
+The LLM then picks `reference_location.type` from types your datasource actually has. This matters because [`search` filters by type](./datasources#type-system): a type the datasource doesn't know only returns exact-name matches. The parser only calls `source.get_available_types()`; it never searches the datasource itself.
 
 ## Async Parsing
 

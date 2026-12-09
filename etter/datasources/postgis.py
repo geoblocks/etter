@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
 
-from .location_types import TypeMap, get_matching_types, merge_segments
+from .location_types import TypeMap, get_hinted_types, mark_type_hint_ignored, merge_segments
 from .text import normalize_name
 
 logger = logging.getLogger(__name__)
@@ -268,7 +268,9 @@ class PostGISDataSource:
 
         Uses a three-step cascade, stopping as soon as any step returns results:
 
-        1. **Normalized exact match**
+        1. **Normalized exact match**. When no feature of that name has the hinted
+           type: an ILIKE substring match of the hinted type, else the exact match
+           without the type filter
         2. **pg_trgm fuzzy with unaccent** (pg_trgm extension required and unaccent extension recommended)
         3. **ILIKE substring**
 
@@ -278,7 +280,8 @@ class PostGISDataSource:
 
         Args:
             name: Location name to search for.
-            type: Optional type hint for filtering results.
+            type: Optional type hint for filtering results. Features returned by
+                  step 1 without the type filter are marked ``type_hint_ignored``.
             max_results: Maximum number of results to return.
 
         Returns:
@@ -290,8 +293,7 @@ class PostGISDataSource:
         # Resolve type filter to the raw DB values to use in the SQL WHERE clause.
         type_filter_values: list[str] | None = None
         if type is not None and self._type_col is not None:
-            matching_types = get_matching_types(type)
-            concrete_types = matching_types if matching_types else [type.lower()]
+            concrete_types = get_hinted_types(type)
             if self._normalized_to_raw:
                 raw_values: list[str] = []
                 for t in concrete_types:
@@ -307,8 +309,20 @@ class PostGISDataSource:
         # We cap the internal limit at 2000 to avoid unbounded queries.
         internal_limit = min(max(max_results * 20, 100), 2000)
 
+        hint_ignored = False
         with self._get_connection() as conn:
             features = self._search_normalized(conn, sa, cols, name, type_filter_values, internal_limit)
+            # The type is a hint: a name of the hinted type containing the query ("Lac de
+            # Neuchâtel" for "Neuchâtel" as a lake), else an exact name of another type
+            # ("Emmental" guessed as a region is a valley), beats a fuzzy match of the hinted type,
+            # which is likely another place. Not after a failed query (None): it says nothing of
+            # the types, and aborted the transaction.
+            if features is not None and not features and type_filter_values:
+                exact_any_type = self._search_normalized(conn, sa, cols, name, None, internal_limit)
+                if exact_any_type:
+                    features = self._search_ilike(conn, sa, cols, name, type_filter_values, internal_limit)
+                    if not features:
+                        features, hint_ignored = exact_any_type, True
 
         if not features:
             with self._get_connection() as conn:
@@ -318,8 +332,10 @@ class PostGISDataSource:
             with self._get_connection() as conn:
                 features = self._search_ilike(conn, sa, cols, name, type_filter_values, internal_limit)
 
-        features = merge_segments(features)
-        return features[:max_results]
+        features = merge_segments(features or [])[:max_results]
+        if hint_ignored:
+            mark_type_hint_ignored(features)
+        return features
 
     def _type_filter_sql(self, values: list[str] | None) -> tuple[str, dict[str, Any]]:
         """Return a WHERE clause fragment and bind params for type filtering."""
@@ -338,12 +354,14 @@ class PostGISDataSource:
         name: str,
         type_filter: list[str] | None,
         fetch_limit: int,
-    ) -> list[Feature]:
+    ) -> list[Feature] | None:
         """
         Exact accent- and case-insensitive search.
 
         Accent normalization (NFD decomposition + diacritic strip) is done in
         Python before the query is sent to the DB.
+
+        Returns None when the query failed, an empty list when it matched nothing.
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
         name_expr = f"lower({self._name_col})"
@@ -364,7 +382,7 @@ class PostGISDataSource:
             return [self._row_to_feature(row) for row in result]
         except Exception:
             logger.exception("Normalized search failed for %r", name)
-            return []
+            return None
 
     def _search_ilike(
         self,

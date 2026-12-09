@@ -28,7 +28,6 @@ Expected data layout (produced by scripts/extract_bdcarto.sh):
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -36,13 +35,11 @@ from geojson import Feature
 from shapely.geometry import mapping
 
 from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
-from .location_types import TypeMap, get_matching_types, merge_segments
+from .location_types import TypeMap
 from .text import normalize_name
 
 if TYPE_CHECKING:
     import geopandas as gpd
-
-logger = logging.getLogger(__name__)
 
 _LAYER_CONFIGS: dict[str, dict[str, Any]] = {
     "commune": {
@@ -414,7 +411,10 @@ class IGNBDCartoSource(GeoDataFrameSource):
                   ``"Rhône"``).
             type: Optional type hint for filtering. Supports both concrete types
                   (``"department"``, ``"city"``, ``"river"``) and category hints
-                  (``"administrative"``, ``"water"``).
+                  (``"administrative"``, ``"water"``). When the name matches exactly
+                  and no feature has this type, the features of this type whose
+                  name contains all its words are returned, else the hint is
+                  ignored: the exact matches are then marked ``type_hint_ignored``.
             max_results: Maximum number of results.
 
         Returns:
@@ -422,27 +422,7 @@ class IGNBDCartoSource(GeoDataFrameSource):
         """
         self._ensure_loaded()
 
-        normalized = normalize_name(name)
-        indices = self._name_index.get(normalized, [])
-
-        if not indices:
-            indices = self._fuzzy_search(normalized)
-
-        # Filter by type if type hint provided, before building the (geometry-heavy) Feature
-        # for each row — so rows dropped by the filter skip that work entirely.
-        if type is not None:
-            matching_types = get_matching_types(type)
-            logger.debug("Filtering results by type hint %r → matching types: %s", type, matching_types)
-            if matching_types:
-                indices = [idx for idx in indices if self._row_type(idx) in matching_types]
-            else:
-                indices = [idx for idx in indices if self._row_type(idx) == type.lower()]
-
-        features = [self._row_to_feature(idx) for idx in indices]
-
-        features = merge_segments(features)
-
-        return features[:max_results]
+        return self._search_features(name, type, max_results, merge=True)
 
     def get_available_types(self) -> list[str]:
         """

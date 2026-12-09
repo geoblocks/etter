@@ -157,7 +157,9 @@ source.search("Morat", type="water")
 source.search("Morat", type="lake")
 ```
 
-In all bundled datasources `type` is a filter, not a ranking hint: features of other types are dropped, and a name that is neither a category nor a known type only matches features whose type is exactly that string. If the type the LLM inferred turns out wrong, a search can come back empty; retry without `type` to fall back to a name-only search.
+In all bundled datasources `type` is a filter, not a ranking hint: features of other types are dropped, and a name that is neither a category nor a known type only matches features whose type is exactly that string.
+
+One exception, because the type the LLM infers can be wrong: when the name matches exactly and no feature of that name has the hinted type, the features of the hinted type whose name contains it are returned: "Neuchâtel" hinted as a `lake` returns "Lac de Neuchâtel", not the city. Without any, the type is ignored and all the exact matches are returned: "Emmental" hinted as a `region` returns the valley of that name. These features carry `type_hint_ignored: true` in their `properties`, so check it before treating `features[0]` as a feature of the type you asked for. A wrong hint on an exact name costs what a search without `type` costs. A fuzzy match of another type is still dropped, as it is likely another place: a search can then come back empty; retry without `type` for a name-only search.
 
 See [`location_types.py`](https://github.com/geoblocks/etter/blob/main/etter/datasources/location_types.py) for the complete hierarchy.
 
@@ -204,6 +206,7 @@ Return features the way the bundled datasources do, so they can be mixed in a `C
 
 - coordinates in WGS84 (EPSG:4326), since `apply_spatial_relation()` expects them;
 - a unique `id`, which `get_by_id()` looks up;
-- `name`, `type` and `confidence` in `properties`, with `type` taken from the [type hierarchy](#type-system).
+- `name`, `type` and `confidence` in `properties`, with `type` taken from the [type hierarchy](#type-system);
+- `type_hint_ignored: true` in `properties` on the features returned although their type is not the hinted one, if your datasource falls back on the exact name as the bundled ones do. `CompositeDataSource` drops the features so marked when another source has a feature of the hinted type whose name contains the searched one, and only those: a datasource that ranks by `type` instead of filtering keeps its results.
 
 `get_available_types()` lists the concrete types your datasource returns; `GeoFilterParser(datasource=...)` passes them to the LLM so it infers types your datasource can match. See [`GeoDataSource`](../api/etter.html#GeoDataSource) for the full protocol definition.

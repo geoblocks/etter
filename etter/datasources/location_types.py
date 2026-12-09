@@ -316,6 +316,23 @@ def get_matching_types(type_hint: str) -> list[str]:
     return []
 
 
+def get_hinted_types(type_hint: str) -> list[str]:
+    """Types a ``search`` type hint keeps: its matching types, or the hint itself when unknown."""
+    return get_matching_types(type_hint) or [type_hint.strip().lower()]
+
+
+# Property set to True on the features a ``search`` returned although their type is not the
+# hinted one (the name matched exactly, no feature of that name or containing it had the
+# hinted type).
+TYPE_HINT_IGNORED = "type_hint_ignored"
+
+
+def mark_type_hint_ignored(features: list[Feature]) -> None:
+    """Flag *features* as returned despite the type hint, for the caller to tell."""
+    for feature in features:
+        feature["properties"][TYPE_HINT_IGNORED] = True
+
+
 # Segment merging
 
 # Types for which same-name features should be merged into a single geometry.

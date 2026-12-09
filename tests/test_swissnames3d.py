@@ -2,11 +2,13 @@
 Tests for SwissNames3DSource using both synthetic fixture and real shapefiles.
 """
 
+import json
 from pathlib import Path
 
 import pytest
 
 from etter.datasources import SwissNames3DSource
+from etter.datasources.location_types import get_hinted_types
 
 # Path to the synthetic fixture
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "swissnames3d_sample.json"
@@ -139,9 +141,53 @@ def test_search_type_exact_still_works(source):
     assert len(results) == 1
     assert results[0]["properties"]["type"] == "lake"
 
-    # A mismatched concrete type returns nothing
-    results_none = source.search("Lac Léman", type="river")
-    assert len(results_none) == 0
+
+def test_search_type_hint_falls_back_on_exact_name(source):
+    """A type hint that matches none of the exact-name features is dropped, not applied."""
+    results = source.search("Lac Léman", type="river")
+    assert len(results) == 1
+    assert results[0]["properties"]["type"] == "lake"
+    assert results[0]["properties"]["type_hint_ignored"] is True
+    assert "type_hint_ignored" not in source.search("Lac Léman", type="lake")[0]["properties"]
+
+
+def test_search_type_hint_prefers_a_containing_name_of_the_type(tmp_path):
+    """A name of the hinted type containing the query beats the exact name of another type."""
+    features = [
+        {"NAME": "Neuchâtel", "OBJEKTART": "Ort"},
+        {"NAME": "Lac de Neuchâtel", "OBJEKTART": "See"},
+    ]
+    path = tmp_path / "names.json"
+    path.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::2056"}},
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"UUID": str(i), **props},
+                        "geometry": {"type": "Point", "coordinates": [2560000.0, 1205000.0]},
+                    }
+                    for i, props in enumerate(features)
+                ],
+            }
+        )
+    )
+    results = SwissNames3DSource(path).search("Neuchâtel", type="lake")
+    assert [(r["properties"]["name"], r["properties"]["type"]) for r in results] == [("Lac de Neuchâtel", "lake")]
+    assert "type_hint_ignored" not in results[0]["properties"]
+
+
+def test_search_type_hint_stays_strict_on_fuzzy_name(source):
+    """A fuzzy-only match of another type is not returned: it is too likely another place."""
+    assert len(source.search("Lac Lema")) == 1
+    assert source.search("Lac Lema", type="river") == []
+
+
+def test_hinted_types_normalizes_an_unknown_hint():
+    """An unknown type hint is compared as the known ones are: lowercased and stripped."""
+    assert get_hinted_types(" Foo ") == ["foo"]
 
 
 def test_search_type_filter_merges_before_truncating(source):

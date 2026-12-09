@@ -146,8 +146,12 @@ def test_search_type_exact_still_works(source):
     assert len(results) == 1
     assert results[0]["properties"]["type"] == "canton"
 
-    results_none = source.search("Bern", type="lake")
-    assert len(results_none) == 0
+
+def test_search_type_hint_falls_back_on_exact_name(source):
+    """A type hint that matches none of the exact-name features is dropped, not applied."""
+    results = source.search("Bern", type="lake")
+    assert [r["id"] for r in results] == [r["id"] for r in source.search("Bern")]
+    assert all(r["properties"]["type_hint_ignored"] is True for r in results)
 
 
 def test_municipality_search(source):

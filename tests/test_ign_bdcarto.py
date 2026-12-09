@@ -75,9 +75,6 @@ def test_search_with_type_filter(source):
     assert len(results_city) == 1
     assert results_city[0]["properties"]["type"] == "city"
 
-    results_wrong = source.search("Lyon", type="department")
-    assert len(results_wrong) == 0
-
 
 def test_city_vs_municipality(source):
     """Chef-lieu flag → city; plain commune → municipality."""
@@ -118,7 +115,14 @@ def test_search_type_category_expansion(source):
 
 def test_search_type_exact_still_works(source):
     assert len(source.search("Lac du Der", type="lake")) == 1
-    assert source.search("Lac du Der", type="river") == []
+
+
+def test_search_type_hint_falls_back_on_exact_name(source):
+    """A type hint that matches none of the exact-name features is dropped, not applied."""
+    results = source.search("Lac du Der", type="river")
+    assert len(results) == 1
+    assert results[0]["properties"]["type"] == "lake"
+    assert results[0]["properties"]["type_hint_ignored"] is True
 
 
 def test_mountain_matches_peak(source):
