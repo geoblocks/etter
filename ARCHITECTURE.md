@@ -279,7 +279,7 @@ Types are organized into 12 semantic categories to support fuzzy matching:
 |----------|----------|
 | **water** | lake, river, pond, spring, waterfall, glacier, ditch, weir, dam |
 | **landforms** | mountain, peak, hill, pass, valley, ridge, plain, rock_head, boulder, massif |
-| **mountain** | mountain, peak |
+| **mountain** | mountain, peak, massif, hill |
 | **natural** | cave, forest, nature_reserve, alpine_pasture |
 | **island** | island, peninsula |
 | **administrative** | country, canton, municipality, region, department, area, border_marker, arrondissement |
