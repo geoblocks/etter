@@ -11,6 +11,7 @@ geopandas.to_postgis(), then exercises the full PostGISDataSource API.
 """
 
 import shutil
+import unicodedata
 
 import pytest
 
@@ -36,6 +37,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from testcontainers.postgres import PostgresContainer  # noqa: E402
 
 from etter.datasources import PostGISDataSource  # noqa: E402
+from etter.datasources.text import normalize_name, sql_folded_name  # noqa: E402
 from etter.geometry_format import parse_geometry  # noqa: E402
 
 # Shared PostGIS container fixture (module-scoped for speed)
@@ -182,6 +184,46 @@ def test_search_exact(source):
     assert len(results) >= 1
     names = [r["properties"]["name"] for r in results]
     assert "Geneva" in names
+
+
+@pytest.mark.parametrize("query", ["Lac Léman", "lac leman", "LAC LÉMAN"])
+def test_search_exact_ignores_accents(source, monkeypatch, query):
+    """The exact step folds accents on both sides (the test database has no unaccent extension)."""
+    monkeypatch.setattr(source, "_search_fuzzy", lambda *_: [])
+    monkeypatch.setattr(source, "_search_ilike", lambda *_: [])
+    assert [r["properties"]["name"] for r in source.search(query)] == ["Lac Léman"]
+
+
+@pytest.mark.parametrize("collation", ["C", "default"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ÉCOLE de l'Hörnli",
+        unicodedata.normalize("NFD", "Rhône"),
+        " Lac\xa0Léman\t\n",
+        "Šibenik",
+        "Ĳssel",
+        "CŒUVE",
+        "ØRESUND",
+        "Łódź",
+        "Straße",
+    ],
+)
+def test_folded_name_matches_normalize_name(db_engine, collation, name):
+    """PostgreSQL folds a name as normalize_name does, also stored decomposed or under a C collation."""
+    column = f':name COLLATE "{collation}"'
+    with db_engine.connect() as conn:
+        folded = conn.execute(text(f"SELECT {sql_folded_name(column)}"), {"name": name}).scalar()
+    assert folded == normalize_name(name)
+
+
+def test_folded_name_indexes(db_engine):
+    """The indexes the PostGISDataSource docstring recommends can be built on the folded name."""
+    folded = sql_folded_name("name")
+    with db_engine.connect() as conn:
+        conn.execute(text(f"CREATE INDEX ON {TABLE_NAME} (({folded}))"))
+        conn.execute(text(f"CREATE INDEX ON {TABLE_NAME} USING gin (({folded}) gin_trgm_ops)"))
+        conn.rollback()
 
 
 def test_search_case_insensitive(source):

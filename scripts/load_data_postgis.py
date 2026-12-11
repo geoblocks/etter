@@ -103,7 +103,7 @@ def _ensure_database(engine: Engine, schema: str) -> None:
                 f"Schema {schema!r} does not exist and could not be created. Ask a database administrator to create it."
             ) from exc
 
-    for extension, required in (("postgis", True), ("pg_trgm", False), ("unaccent", False)):
+    for extension, required in (("postgis", True), ("pg_trgm", False)):
         if _extension_installed(engine, extension):
             continue
 
