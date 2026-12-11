@@ -45,6 +45,7 @@ from sqlalchemy.exc import ProgrammingError
 
 from etter.datasources.ign_bdcarto import _LAYER_CONFIGS, _NAME_COL, _TYPE_COL, IGNBDCartoSource
 from etter.datasources.swissnames3d import SwissNames3DSource
+from etter.datasources.text import sql_folded_name
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -103,7 +104,7 @@ def _ensure_database(engine: Engine, schema: str) -> None:
                 f"Schema {schema!r} does not exist and could not be created. Ask a database administrator to create it."
             ) from exc
 
-    for extension, required in (("postgis", True), ("pg_trgm", False), ("unaccent", False)):
+    for extension, required in (("postgis", True), ("pg_trgm", False)):
         if _extension_installed(engine, extension):
             continue
 
@@ -162,6 +163,11 @@ def _write_to_postgis(gdf: gpd.GeoDataFrame, engine: Engine, table: str, schema:
     gdf.to_postgis(table, engine, schema=schema, if_exists="replace", index=False)
     with engine.begin() as connection:
         connection.execute(text(f"ALTER TABLE {schema}.{table} RENAME COLUMN geometry TO geom"))  # noqa: S608
+        # PostGISDataSource compares the folded name: without these indexes every search scans the table.
+        folded = sql_folded_name("name")
+        connection.execute(text(f"CREATE INDEX ON {schema}.{table} (({folded}))"))  # noqa: S608
+        if _extension_installed(engine, "pg_trgm"):
+            connection.execute(text(f"CREATE INDEX ON {schema}.{table} USING gin (({folded}) gin_trgm_ops)"))  # noqa: S608
     print(f"  Written {len(gdf):,} rows to {schema}.{table}")
 
 

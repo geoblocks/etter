@@ -11,6 +11,7 @@ geopandas.to_postgis(), then exercises the full PostGISDataSource API.
 """
 
 import shutil
+import unicodedata
 
 import pytest
 
@@ -36,6 +37,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from testcontainers.postgres import PostgresContainer  # noqa: E402
 
 from etter.datasources import PostGISDataSource  # noqa: E402
+from etter.datasources.text import normalize_name, sql_folded_name  # noqa: E402
 from etter.geometry_format import parse_geometry  # noqa: E402
 
 # Shared PostGIS container fixture (module-scoped for speed)
@@ -184,6 +186,56 @@ def test_search_exact(source):
     assert "Geneva" in names
 
 
+@pytest.mark.parametrize("query", ["Lac Léman", "lac leman", "LAC LÉMAN"])
+def test_search_exact_ignores_accents(source, monkeypatch, query):
+    """The exact step folds accents on both sides (the test database has no unaccent extension)."""
+    monkeypatch.setattr(source, "_search_fuzzy", lambda *_: [])
+    monkeypatch.setattr(source, "_search_ilike", lambda *_: [])
+    assert [r["properties"]["name"] for r in source.search(query)] == ["Lac Léman"]
+
+
+@pytest.mark.parametrize("collation", ["C", "default"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ÉCOLE de l'Hörnli",
+        unicodedata.normalize("NFD", "Rhône"),
+        " Lac\xa0Léman\t\n",
+        "Šibenik",
+        "Ĳssel",
+        "CŒUVE",
+        "ØRESUND",
+        "Łódź",
+        "Straße",
+        "Diyarbakır",
+        "L’Abbaye",
+        "ÞINGVELLIR",
+    ],
+)
+def test_folded_name_matches_normalize_name(db_engine, collation, name):
+    """PostgreSQL folds a name as normalize_name does, also stored decomposed or under a C collation."""
+    column = f':name COLLATE "{collation}"'
+    with db_engine.connect() as conn:
+        folded = conn.execute(text(f"SELECT {sql_folded_name(column)}"), {"name": name}).scalar()
+    assert folded == normalize_name(name)
+
+
+@pytest.mark.parametrize("query", ["Gen_va", "%", "Gen%va"])
+def test_search_substring_takes_wildcards_literally(source, monkeypatch, query):
+    """A query's % and _ are characters to find in a name, not LIKE wildcards."""
+    monkeypatch.setattr(source, "_search_fuzzy", lambda *_: [])
+    assert source.search(query) == []
+
+
+def test_folded_name_indexes(db_engine):
+    """The indexes the PostGISDataSource docstring recommends can be built on the folded name."""
+    folded = sql_folded_name("name")
+    with db_engine.connect() as conn:
+        conn.execute(text(f"CREATE INDEX ON {TABLE_NAME} (({folded}))"))
+        conn.execute(text(f"CREATE INDEX ON {TABLE_NAME} USING gin (({folded}) gin_trgm_ops)"))
+        conn.rollback()
+
+
 def test_search_case_insensitive(source):
     """ILIKE search is case-insensitive."""
     results = source.search("geneva")
@@ -316,6 +368,15 @@ def test_connection_string_creates_engine(postgis_container):
     # Should be able to call get_available_types without error
     types = source.get_available_types()
     assert isinstance(types, list)
+
+
+def test_fuzzy_threshold_applies_in_autocommit(postgis_container, populated_table):  # noqa: ARG001
+    """The fuzzy threshold holds on an engine in autocommit, which ends a transaction after each statement."""
+    engine = create_engine(postgis_container.get_connection_url(), isolation_level="AUTOCOMMIT")
+    strict = PostGISDataSource(connection=engine, table=TABLE_NAME, fuzzy_threshold=0.99)
+    assert strict.search("Venoje") == []
+    loose = PostGISDataSource(connection=engine, table=TABLE_NAME, fuzzy_threshold=0.3)
+    assert any("Venoge" in r["properties"]["name"] for r in loose.search("Venoje"))
 
 
 def test_confidence_in_properties(source):

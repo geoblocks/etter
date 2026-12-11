@@ -72,7 +72,7 @@ The loader skips tables that already contain rows. Pass `--force` to replace the
 docker run --rm ... etter-demo-loader --force
 ```
 
-The loader creates the `postgis`, `pg_trgm`, and `unaccent` extensions and the configured
+The loader creates the `postgis` and `pg_trgm` extensions and the configured
 schema when the database user has permission to do so.
 
 The loader runs as UID 10001. Mounted datasets must be readable by that UID: files mode 644

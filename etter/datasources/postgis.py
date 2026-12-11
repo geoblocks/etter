@@ -25,6 +25,7 @@ which pulls in ``sqlalchemy``.
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
@@ -32,7 +33,7 @@ from geojson import Feature
 from ..geometry_format import parse_geometry
 from ..models import GeometryFormat
 from .location_types import TypeMap, format_features, get_matching_types, make_feature, merge_segments
-from .text import normalize_name
+from .text import normalize_name, sql_folded_name
 
 logger = logging.getLogger(__name__)
 
@@ -119,12 +120,20 @@ class PostGISDataSource:
         fuzzy_threshold: Minimum ``pg_trgm`` similarity score (0-1) used for
             fuzzy fallback search when no exact ``ILIKE`` match is found.
 
-    .. note::
-        The fuzzy fallback scans every row (``word_similarity()`` is not
-        indexable via a plain B-tree). For large tables, add a trigram index
-        on the name column to speed it up::
+    Requires PostgreSQL 13 or later on a UTF8 database: names are folded with ``normalize()``.
 
-            CREATE INDEX ON <table> USING gist (name gist_trgm_ops);
+    .. note::
+        Every step compares the name folded by ``sql_folded_name()``, an index on the bare
+        name column is not used. For large tables, index the folded name: a B-tree serves the
+        exact step, a trigram index the fuzzy and substring steps::
+
+            from etter.datasources.text import sql_folded_name
+
+            folded = sql_folded_name("name")
+            print(f"CREATE INDEX ON <table> (({folded}));")
+            print(f"CREATE INDEX ON <table> USING gin (({folded}) gin_trgm_ops);")
+
+        Without them every step scans the table, folding each name.
 
     Example: unmodified SwissNames3D table::
 
@@ -163,8 +172,16 @@ class PostGISDataSource:
         try:
             with self._engine.connect() as conn:
                 conn.execute(sa.text(f"SELECT 1 FROM {table} LIMIT 1"))
+                version, encoding = conn.execute(
+                    sa.text("SELECT current_setting('server_version_num')::int, current_setting('server_encoding')")
+                ).one()
         except Exception as exc:
             raise ValueError(f"Failed to connect to database or access table {table!r}") from exc
+        # Names are folded with normalize(), which needs both.
+        if version < 130000 or encoding != "UTF8":
+            raise ValueError(
+                f"PostGISDataSource needs PostgreSQL 13 or later on a UTF8 database, not {version} {encoding}"
+            )
 
         self._table = table
         self._name_col = name_column
@@ -185,7 +202,6 @@ class PostGISDataSource:
             self._raw_to_normalized = {}
 
         self._trgm_available: bool | None = None
-        self._unaccent_available: bool | None = None
 
     def _get_connection(self) -> Connection:
         """Return a SQLAlchemy connection from the engine."""
@@ -203,19 +219,6 @@ class PostGISDataSource:
             logger.exception("Failed to check pg_trgm availability")
             self._trgm_available = False
         return self._trgm_available
-
-    def _check_unaccent(self, conn: Connection) -> bool:
-        """Return True if the unaccent extension is available in the database."""
-        if self._unaccent_available is not None:
-            return self._unaccent_available
-        sa = _require_sqlalchemy()
-        try:
-            result = conn.execute(sa.text("SELECT 1 FROM pg_extension WHERE extname = 'unaccent'"))
-            self._unaccent_available = result.fetchone() is not None
-        except Exception:
-            logger.exception("Failed to check unaccent availability")
-            self._unaccent_available = False
-        return self._unaccent_available
 
     def _normalize_type(self, raw_type: str | None) -> str | None:
         """Translate a raw DB type value to its normalized etter name.
@@ -269,7 +272,7 @@ class PostGISDataSource:
         Uses a three-step cascade, stopping as soon as any step returns results:
 
         1. **Normalized exact match**
-        2. **pg_trgm fuzzy with unaccent** (pg_trgm extension required and unaccent extension recommended)
+        2. **pg_trgm fuzzy** (pg_trgm extension required)
         3. **ILIKE substring**
 
         ``merge_segments`` is applied after all rows are fetched so that
@@ -344,16 +347,13 @@ class PostGISDataSource:
         """
         Exact accent- and case-insensitive search.
 
-        Accent normalization (NFD decomposition + diacritic strip) is done in
-        Python before the query is sent to the DB.
+        The query is normalized in Python (``normalize_name``), the stored name folded the same
+        way in SQL (``sql_folded_name``).
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
-        name_expr = f"lower({self._name_col})"
-        if self._check_unaccent(conn):
-            name_expr = f"unaccent({name_expr})"
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
-            WHERE {name_expr} = :query{type_clause}
+            WHERE {sql_folded_name(self._name_col)} = :query{type_clause}
             LIMIT :limit
         """)  # noqa: S608
         params: dict[str, Any] = {
@@ -377,24 +377,17 @@ class PostGISDataSource:
         type_filter: list[str] | None,
         fetch_limit: int,
     ) -> list[Feature]:
-        """Case-insensitive substring fallback using ``ILIKE '%name%'``.
+        """Case- and accent-insensitive substring fallback using ``ILIKE '%name%'``.
 
-        When the ``unaccent`` extension is available, both the stored name column
-        and the pattern are accent-stripped so that e.g. ``"Rhone"`` matches
-        ``"Rhône"``.  Without ``unaccent``, standard ILIKE is used (case-insensitive
-        only).
+        The stored name and the pattern are folded alike, so that e.g. ``"Rhone"`` matches
+        ``"Rhône"``.
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
-        normalized = normalize_name(name)
-        if self._check_unaccent(conn):
-            name_expr = f"unaccent(lower({self._name_col}))"
-            pattern = f"%{normalized}%"
-        else:
-            name_expr = self._name_col
-            pattern = f"%{name}%"
+        # A backslash escapes the wildcards of the query itself: it is LIKE's default escape character.
+        pattern = "%" + re.sub(r"([\\%_])", r"\\\1", normalize_name(name)) + "%"
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
-            WHERE {name_expr} ILIKE :pattern{type_clause}
+            WHERE {sql_folded_name(self._name_col)} ILIKE :pattern{type_clause}
             LIMIT :limit
         """)  # noqa: S608
         params: dict[str, Any] = {"pattern": pattern, "limit": fetch_limit, **type_params}
@@ -421,34 +414,24 @@ class PostGISDataSource:
             )
             return []
         normalized_query = normalize_name(name)
-        if self._check_unaccent(conn):
-            name_expr = f"unaccent(lower({self._name_col}))"
-        else:
-            logger.warning(
-                "unaccent extension not available. Accent-insensitive fuzzy search degraded. "
-                "Install it with: CREATE EXTENSION unaccent;"
-            )
-            name_expr = f"lower({self._name_col})"
+        name_expr = sql_folded_name(self._name_col)
         type_clause, type_params = self._type_filter_sql(type_filter)
-        # Compute word_similarity() once in the subquery and reuse it via the
-        # "sim" alias, rather than evaluating it separately for the WHERE
-        # filter and the ORDER BY sort.
+        # The <% operator, not word_similarity() > threshold: a trigram index serves the operator
+        # only. Its threshold is a setting. Set for the session, not the transaction, which an
+        # engine in autocommit ends before the query: the rollback that returns the connection
+        # to the pool undoes it, but for such an engine.
         sql = sa.text(f"""
-            SELECT id, name, type, geometry FROM (
-                SELECT {cols}, word_similarity(:query, {name_expr}) AS sim
-                FROM {self._table} WHERE TRUE{type_clause}
-            ) AS scored
-            WHERE sim > :threshold
-            ORDER BY sim DESC
+            SELECT {cols} FROM {self._table}
+            WHERE :query <% {name_expr}{type_clause}
+            ORDER BY word_similarity(:query, {name_expr}) DESC
             LIMIT :limit
         """)  # noqa: S608
-        params: dict[str, Any] = {
-            "query": normalized_query,
-            "threshold": self._fuzzy_threshold,
-            "limit": fetch_limit,
-            **type_params,
-        }
+        params: dict[str, Any] = {"query": normalized_query, "limit": fetch_limit, **type_params}
         try:
+            conn.execute(
+                sa.text("SELECT set_config('pg_trgm.word_similarity_threshold', :threshold, false)"),
+                {"threshold": str(self._fuzzy_threshold)},
+            )
             result = conn.execute(sql, params)
             return [self._row_to_feature(row) for row in result]
         except Exception:
