@@ -370,6 +370,15 @@ def test_connection_string_creates_engine(postgis_container):
     assert isinstance(types, list)
 
 
+def test_fuzzy_threshold_applies_in_autocommit(postgis_container, populated_table):  # noqa: ARG001
+    """The fuzzy threshold holds on an engine in autocommit, which ends a transaction after each statement."""
+    engine = create_engine(postgis_container.get_connection_url(), isolation_level="AUTOCOMMIT")
+    strict = PostGISDataSource(connection=engine, table=TABLE_NAME, fuzzy_threshold=0.99)
+    assert strict.search("Venoje") == []
+    loose = PostGISDataSource(connection=engine, table=TABLE_NAME, fuzzy_threshold=0.3)
+    assert any("Venoge" in r["properties"]["name"] for r in loose.search("Venoje"))
+
+
 def test_confidence_in_properties(source):
     """Returned features have a 'confidence' property."""
     results = source.search("Geneva")

@@ -417,7 +417,9 @@ class PostGISDataSource:
         name_expr = sql_folded_name(self._name_col)
         type_clause, type_params = self._type_filter_sql(type_filter)
         # The <% operator, not word_similarity() > threshold: a trigram index serves the operator
-        # only. Its threshold is a setting, set for this transaction.
+        # only. Its threshold is a setting. Set for the session, not the transaction, which an
+        # engine in autocommit ends before the query: the rollback that returns the connection
+        # to the pool undoes it, but for such an engine.
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
             WHERE :query <% {name_expr}{type_clause}
@@ -427,7 +429,7 @@ class PostGISDataSource:
         params: dict[str, Any] = {"query": normalized_query, "limit": fetch_limit, **type_params}
         try:
             conn.execute(
-                sa.text("SELECT set_config('pg_trgm.word_similarity_threshold', :threshold, true)"),
+                sa.text("SELECT set_config('pg_trgm.word_similarity_threshold', :threshold, false)"),
                 {"threshold": str(self._fuzzy_threshold)},
             )
             result = conn.execute(sql, params)
