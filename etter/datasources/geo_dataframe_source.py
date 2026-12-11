@@ -72,7 +72,7 @@ def fuzzy_search_index(
         threshold: Minimum score (0–100) to include a candidate.
 
     Returns:
-        Row indices sorted by descending score.
+        Row indices sorted by descending score, then by name.
     """
     from rapidfuzz import fuzz
 
@@ -81,7 +81,9 @@ def fuzzy_search_index(
         candidates |= token_index.get(token, set())
 
     matches: list[tuple[int, float]] = []
-    for name in candidates:
+    # In the order of the names, which the stable sort below keeps among equal scores: a set
+    # has no order of its own, and callers take the first match.
+    for name in sorted(candidates):
         score = fuzz.token_sort_ratio(normalized, name)
         if score >= threshold:
             for idx in name_index[name]:
