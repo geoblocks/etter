@@ -25,6 +25,7 @@ which pulls in ``sqlalchemy``.
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
@@ -382,7 +383,8 @@ class PostGISDataSource:
         ``"Rhône"``.
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
-        pattern = f"%{normalize_name(name)}%"
+        # A backslash escapes the wildcards of the query itself: it is LIKE's default escape character.
+        pattern = "%" + re.sub(r"([\\%_])", r"\\\1", normalize_name(name)) + "%"
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
             WHERE {sql_folded_name(self._name_col)} ILIKE :pattern{type_clause}

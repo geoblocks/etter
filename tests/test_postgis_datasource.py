@@ -217,6 +217,13 @@ def test_folded_name_matches_normalize_name(db_engine, collation, name):
     assert folded == normalize_name(name)
 
 
+@pytest.mark.parametrize("query", ["Gen_va", "%", "Gen%va"])
+def test_search_substring_takes_wildcards_literally(source, monkeypatch, query):
+    """A query's % and _ are characters to find in a name, not LIKE wildcards."""
+    monkeypatch.setattr(source, "_search_fuzzy", lambda *_: [])
+    assert source.search(query) == []
+
+
 def test_folded_name_indexes(db_engine):
     """The indexes the PostGISDataSource docstring recommends can be built on the folded name."""
     folded = sql_folded_name("name")
