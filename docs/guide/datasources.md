@@ -92,7 +92,7 @@ Install the extra for PostGIS support:
 pip install "etter[postgis]"
 ```
 
-The search cascade is: exact match → fuzzy (`pg_trgm`) → ILIKE. Each step ignores case and accents (`Rhone` finds `Rhône`) with built-in functions (PostgreSQL 13 or later, on a UTF8 database), without the `unaccent` extension. CRS reprojection is done at query time via `ST_Transform` when the stored SRID differs from 4326.
+The search cascade is: exact match → fuzzy (`pg_trgm`) → ILIKE. Each step returns the closest names first: the name written as the query, the most similar name (`Rhône` finds `Le Rhône` before `Vieux Rhône`), the shortest name holding the query. Each step ignores case and accents (`Rhone` finds `Rhône`) with built-in functions (PostgreSQL 13 or later, on a UTF8 database), without the `unaccent` extension. CRS reprojection is done at query time via `ST_Transform` when the stored SRID differs from 4326.
 
 Every step compares the folded name, so an index on the bare name column is not used, and without an index each step scans the table. On a large table, index the folded name: a B-tree serves the exact step, a trigram index the fuzzy and substring steps. `sql_folded_name()` gives the expression to index:
 

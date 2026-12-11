@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
@@ -257,6 +258,7 @@ class PostGISDataSource:
         if self._crs.upper() != "EPSG:4326":
             geom = f"ST_Transform({geom}, 4326)"
         geom_expr = f", ST_AsBinary({geom}) AS geometry"
+        # The search steps order by the id and name aliases.
         return f"{self._id_col} AS id, {self._name_col} AS name{type_expr}{geom_expr}"
 
     def search(
@@ -274,6 +276,8 @@ class PostGISDataSource:
         1. **Normalized exact match**
         2. **pg_trgm fuzzy** (pg_trgm extension required)
         3. **ILIKE substring**
+
+        Each step returns the closest names first.
 
         ``merge_segments`` is applied after all rows are fetched so that
         multi-segment linestrings (rivers, roads) are merged before the
@@ -348,16 +352,19 @@ class PostGISDataSource:
         Exact accent- and case-insensitive search.
 
         The query is normalized in Python (``normalize_name``), the stored name folded the same
-        way in SQL (``sql_folded_name``).
+        way in SQL (``sql_folded_name``). The names written as the query come first.
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
             WHERE {sql_folded_name(self._name_col)} = :query{type_clause}
+            ORDER BY ({self._name_col} = :name) DESC, name, id
             LIMIT :limit
         """)  # noqa: S608
         params: dict[str, Any] = {
             "query": normalize_name(name),
+            # Composed, as names are stored: a pasted query may be decomposed.
+            "name": unicodedata.normalize("NFC", name.strip()),
             "limit": fetch_limit,
             **type_params,
         }
@@ -380,7 +387,7 @@ class PostGISDataSource:
         """Case- and accent-insensitive substring fallback using ``ILIKE '%name%'``.
 
         The stored name and the pattern are folded alike, so that e.g. ``"Rhone"`` matches
-        ``"Rhône"``.
+        ``"Rhône"``. The shortest names, which hold the least besides the query, come first.
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
         # A backslash escapes the wildcards of the query itself: it is LIKE's default escape character.
@@ -388,6 +395,7 @@ class PostGISDataSource:
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
             WHERE {sql_folded_name(self._name_col)} ILIKE :pattern{type_clause}
+            ORDER BY length({self._name_col}), name, id
             LIMIT :limit
         """)  # noqa: S608
         params: dict[str, Any] = {"pattern": pattern, "limit": fetch_limit, **type_params}
@@ -407,7 +415,12 @@ class PostGISDataSource:
         type_filter: list[str] | None,
         fetch_limit: int,
     ) -> list[Feature]:
-        """Fuzzy fallback using pg_trgm similarity (if extension is available)."""
+        """
+        Fuzzy fallback using pg_trgm similarity (if extension is available).
+
+        Ordered by the similarity of the query to the closest part of the name, then to the whole
+        name: "Rhône" is a whole word of both "Le Rhône" and "Vieux Rhône", and closer to the first.
+        """
         if not self._check_trgm(conn):
             logger.warning(
                 "pg_trgm extension not available. Fuzzy search disabled. Install it with: CREATE EXTENSION pg_trgm;"
@@ -423,7 +436,8 @@ class PostGISDataSource:
         sql = sa.text(f"""
             SELECT {cols} FROM {self._table}
             WHERE :query <% {name_expr}{type_clause}
-            ORDER BY word_similarity(:query, {name_expr}) DESC
+            ORDER BY word_similarity(:query, {name_expr}) DESC, similarity(:query, {name_expr}) DESC,
+                name, id
             LIMIT :limit
         """)  # noqa: S608
         params: dict[str, Any] = {"query": normalized_query, "limit": fetch_limit, **type_params}
