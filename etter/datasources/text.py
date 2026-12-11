@@ -2,13 +2,21 @@
 
 import unicodedata
 
-# The combining diacritical marks NFKD splits off Latin letters, as a regular expression.
-_COMBINING_MARKS = "[\u0300-\u036f]"
+# The combining diacritical marks NFKD splits off Latin letters, as a regular expression
+# PostgreSQL reads too (in plain ASCII: a mark pasted from a terminal may not survive).
+_COMBINING_MARKS = r"[\u0300-\u036f]"
 
 # Letters NFKD keeps whole, folded as the unaccent extension folds them, so that "Coeuve" finds
 # "Cœuve". The capitals are for SQL: lower() keeps them under a C collation.
-_LETTER_FOLDS = {"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "đ": "d", "ß": "ss"}
-_LETTER_FOLDS |= {letter.upper(): fold for letter, fold in _LETTER_FOLDS.items() if letter != "ß"} | {"ẞ": "ss"}
+_LETTER_FOLDS = {
+    "œ": "oe", "æ": "ae", "ß": "ss", "þ": "th",
+    "ø": "o", "ł": "l", "đ": "d", "ð": "d", "ħ": "h", "ŧ": "t", "ŋ": "n", "ı": "i", "’": "'",
+}  # fmt: skip
+_LETTER_FOLDS |= {"ẞ": "ss"} | {
+    upper: fold
+    for letter, fold in _LETTER_FOLDS.items()
+    if len(upper := letter.upper()) == 1 and upper != letter and not upper.isascii()
+}
 _LETTER_TABLE = str.maketrans(_LETTER_FOLDS)
 
 
@@ -30,8 +38,12 @@ def sql_folded_name(column: str) -> str:
     # four times the cost on a table scan.
     expr = f"lower(regexp_replace(normalize({column}, NFKD), '{_COMBINING_MARKS}', '', 'g'))"
     one_letter = {letter: fold for letter, fold in _LETTER_FOLDS.items() if len(fold) == 1}
-    expr = f"translate({expr}, '{''.join(one_letter)}', '{''.join(one_letter.values())}')"
+    expr = f"translate({expr}, {_sql_literal(''.join(one_letter))}, {_sql_literal(''.join(one_letter.values()))})"
     for letter, fold in _LETTER_FOLDS.items():
         if letter not in one_letter:
-            expr = f"replace({expr}, '{letter}', '{fold}')"
+            expr = f"replace({expr}, {_sql_literal(letter)}, {_sql_literal(fold)})"
     return f"btrim({expr}, E' \\t\\n\\r\\f\\v')"
+
+
+def _sql_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"

@@ -207,6 +207,9 @@ def test_search_exact_ignores_accents(source, monkeypatch, query):
         "ØRESUND",
         "Łódź",
         "Straße",
+        "Diyarbakır",
+        "L’Abbaye",
+        "ÞINGVELLIR",
     ],
 )
 def test_folded_name_matches_normalize_name(db_engine, collation, name):
