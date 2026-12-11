@@ -116,6 +116,24 @@ source = CompositeDataSource(
 results = source.search("Geneva", type="settlement")
 ```
 
+## Geometry Format
+
+`search()` returns GeoJSON geometries by default. Pass `geometry_format="wkb"` (a hex-encoded WKB string), `"wkt"` or `"shapely"` to skip writing and parsing GeoJSON on the way to `apply_spatial_relation()`, which reads them all: a canton outline comes 20 to 35 times faster as WKB, and `PostGISDataSource` then fetches `ST_AsBinary` instead of `ST_AsGeoJSON`:
+
+```python
+from etter import apply_spatial_relation
+
+features = source.search("Graubünden", type="canton", geometry_format="wkb")
+area = apply_spatial_relation(
+    features[0]["geometry"],
+    geo_query.spatial_relation,
+    geo_query.buffer_config,
+    geometry_format="wkb",
+)
+```
+
+The GeoJSON geometries are rounded to 6 decimals (about 10 cm); the other formats keep the full precision. `CompositeDataSource` passes the format to every source, and does not pass it when it is `"geojson"`, so a custom datasource written without the parameter still works there for GeoJSON.
+
 ## Preloading
 
 `SwissNames3DSource`, `SwissBoundaries3DSource` and `IGNBDCartoSource` load their files into memory on the first search. For the full SwissNames3D dataset that takes around ten seconds, after which searches take milliseconds. Call `preload()` at application startup so the first user query doesn't pay that cost:
@@ -182,6 +200,9 @@ my_map: TypeMap = {
 Any class with `search`, `get_by_id` and `get_available_types` methods matching the protocol qualifies:
 
 ```python
+from etter import GeometryFormat
+
+
 class MyDataSource:
     def get_available_types(self) -> list[str]:
         return ["city", "river", "lake"]
@@ -191,8 +212,9 @@ class MyDataSource:
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[dict]:
-        # Return GeoJSON Feature dicts in WGS84, best match first
+        # Return Feature dicts in WGS84, best match first, their geometry in geometry_format
         ...
 
     def get_by_id(self, feature_id: str) -> dict | None:
@@ -203,6 +225,7 @@ class MyDataSource:
 Return features the way the bundled datasources do, so they can be mixed in a `CompositeDataSource`:
 
 - coordinates in WGS84 (EPSG:4326), since `apply_spatial_relation()` expects them;
+- the geometry in the [format asked for](#geometry-format): `convert_feature_geometry()` from `etter` writes a GeoJSON feature's geometry in any of them;
 - a unique `id`, which `get_by_id()` looks up;
 - `name`, `type` and `confidence` in `properties`, with `type` taken from the [type hierarchy](#type-system).
 

@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
 
+from .location_types import format_features
+
 if TYPE_CHECKING:
     import geopandas as gpd
 
@@ -138,13 +140,13 @@ class GeoDataFrameSource:
         if self._id_col:
             matches = self._gdf[self._gdf[self._id_col].astype(str) == feature_id]
             if not matches.empty:
-                return self._row_to_feature(matches.index[0])
+                return format_features([self._row_to_feature(matches.index[0])], "geojson")[0]
 
         # Fallback: try as row index
         try:
             idx = int(feature_id)
             if 0 <= idx < len(self._gdf):
-                return self._row_to_feature(idx)
+                return format_features([self._row_to_feature(idx)], "geojson")[0]
         except ValueError:
             pass
 

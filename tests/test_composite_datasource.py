@@ -33,6 +33,18 @@ class StubSource:
         return self._types
 
 
+class FormatStub(StubSource):
+    """Stub source that takes a geometry format and records it."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.geometry_formats: list[str] = []
+
+    def search(self, _name: str, type: str | None = None, max_results: int = 10, geometry_format: str = "geojson"):  # noqa: ARG002
+        self.geometry_formats.append(geometry_format)
+        return self._features[:max_results]
+
+
 class PreloadableStub(StubSource):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -111,6 +123,17 @@ def test_search_passes_type_and_name_to_sources():
     composite = CompositeDataSource(CapturingSource())
     composite.search("Bern", type="city")
     assert received == {"name": "Bern", "type": "city"}
+
+
+def test_search_passes_the_geometry_format():
+    """A geometry format is passed to every source; GeoJSON, the default, is not passed at all."""
+    stub = FormatStub([make_feature("Rhône", "river", "a1")])
+    composite = CompositeDataSource(stub, StubSource([make_feature("Rhône", "river", "b1")]))
+    composite.search("Rhône", geometry_format="geojson")
+    assert stub.geometry_formats == ["geojson"]
+    with pytest.raises(TypeError):
+        composite.search("Rhône", geometry_format="wkb")  # StubSource takes no format
+    assert stub.geometry_formats == ["geojson", "wkb"]
 
 
 # --- get_by_id ---

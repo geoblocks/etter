@@ -9,6 +9,8 @@ from typing import Protocol
 
 from geojson import Feature
 
+from ..models import GeometryFormat
+
 
 class GeoDataSource(Protocol):
     """
@@ -37,6 +39,7 @@ class GeoDataSource(Protocol):
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[Feature]:
         """
         Search for geographic features by name.
@@ -48,9 +51,14 @@ class GeoDataSource(Protocol):
                   types within it. When provided, only features of matching types
                   are returned.
             max_results: Maximum number of results to return.
+            geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
+                "wkb" (hex-encoded) or "shapely", as ``apply_spatial_relation`` reads them.
+                A source that reads its geometries in another format than GeoJSON (a database
+                returning WKB) can skip the GeoJSON round trip.
 
         Returns:
-            List of matching GeoJSON Feature dicts, ranked by relevance.
+            List of matching Feature dicts, ranked by relevance, their geometry in
+            ``geometry_format``.
             Returns empty list if no matches found.
         """
         ...

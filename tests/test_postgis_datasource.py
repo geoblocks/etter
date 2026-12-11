@@ -36,6 +36,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from testcontainers.postgres import PostgresContainer  # noqa: E402
 
 from etter.datasources import PostGISDataSource  # noqa: E402
+from etter.geometry_format import parse_geometry  # noqa: E402
 
 # Shared PostGIS container fixture (module-scoped for speed)
 
@@ -250,6 +251,23 @@ def test_geojson_structure(source):
     geometry = feature["geometry"]
     assert "type" in geometry
     assert "coordinates" in geometry
+
+
+@pytest.mark.parametrize(
+    ("source_fixture", "query"),
+    [("source", "Lac Léman"), ("source", "Léman"), ("fuzzy_source", "Venoje")],
+    ids=["exact", "ilike", "fuzzy"],
+)
+def test_search_geometry_format(request, source_fixture, query):
+    """Each search step reads the geometries as WKB when asked, the same as in GeoJSON."""
+    source = request.getfixturevalue(source_fixture)
+    expected = source.search(query)
+    results = source.search(query, geometry_format="wkb")
+    assert expected
+    assert [(r["id"], r["bbox"]) for r in results] == [(f["id"], f["bbox"]) for f in expected]
+    for result, feature in zip(results, expected, strict=True):
+        assert isinstance(result["geometry"], str)
+        assert parse_geometry(result["geometry"]).equals_exact(parse_geometry(feature["geometry"]), tolerance=1e-6)
 
 
 def test_coordinates_in_wgs84(source):

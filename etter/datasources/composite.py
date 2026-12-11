@@ -8,6 +8,7 @@ from typing import Protocol, runtime_checkable
 
 from geojson import Feature
 
+from ..models import GeometryFormat
 from .protocol import GeoDataSource
 
 
@@ -54,6 +55,7 @@ class CompositeDataSource:
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[Feature]:
         """
         Search all registered sources and return merged.
@@ -62,14 +64,17 @@ class CompositeDataSource:
             name: Location name to search for.
             type: Optional type hint passed through to every source.
             max_results: Maximum results per source.
+            geometry_format: Format of the features' geometries, passed to every source. Not
+                passed when "geojson", so that a source written before the parameter still works.
 
         Returns:
-            List of GeoJSON Feature dicts, merged from all sources.
+            List of Feature dicts, merged from all sources, their geometry in ``geometry_format``.
         """
         merged: list[Feature] = []
 
+        format_arg = {} if geometry_format == "geojson" else {"geometry_format": geometry_format}
         for source in self._sources:
-            merged.extend(source.search(name, type=type, max_results=max_results))
+            merged.extend(source.search(name, type=type, max_results=max_results, **format_arg))
 
         return merged
 

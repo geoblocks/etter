@@ -5,8 +5,10 @@ Tests for SwissNames3DSource using both synthetic fixture and real shapefiles.
 from pathlib import Path
 
 import pytest
+from shapely.geometry.base import BaseGeometry
 
 from etter.datasources import SwissNames3DSource
+from etter.geometry_format import parse_geometry
 
 # Path to the synthetic fixture
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "swissnames3d_sample.json"
@@ -44,6 +46,20 @@ def test_search_exact(source):
     assert "Bern" in names
     # Note: "Kanton" is not in OBJEKTART_TYPE_MAP (removed as dead mapping)
     # SwissNames3D real data doesn't contain canton entries
+
+
+@pytest.mark.parametrize(("geometry_format", "geometry_type"), [("wkt", str), ("wkb", str), ("shapely", BaseGeometry)])
+@pytest.mark.parametrize("query", ["Lac Léman", "Rhône"])
+def test_search_geometry_format(source, query, geometry_format, geometry_type):
+    """Geometries come in the requested format, the same as in GeoJSON; the Rhône's segments merged too."""
+    expected = source.search(query)
+    results = source.search(query, geometry_format=geometry_format)
+    assert len(expected) == len(results) == 1
+    assert results[0]["id"] == expected[0]["id"]
+    assert isinstance(results[0]["geometry"], geometry_type)
+    assert results[0]["bbox"] == expected[0]["bbox"]
+    # geojson rounds coordinates to 6 decimals
+    assert parse_geometry(results[0]["geometry"]).equals_exact(parse_geometry(expected[0]["geometry"]), tolerance=1e-6)
 
 
 def test_structure(source):
