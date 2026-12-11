@@ -271,8 +271,8 @@ LocationTypeName = Literal[
 
 # Mapping from a valid etter type name to a list of raw datasource values.
 # Use this type when defining a ``type_map`` for :class:`PostGISDataSource`
-# or the built-in datasource maps (``OBJEKTART_TYPE_MAP``,
-# ``IGN_BDCARTO_TYPE_MAP``).  The keys are restricted to known etter type
+# or the built-in datasource maps (``SWISSNAMES3D_TYPE_MAP``,
+# ``SWISSBOUNDARIES3D_TYPE_MAP``, ``IGN_BDCARTO_TYPE_MAP``).  The keys are restricted to known etter type
 # names so that editors can provide auto-complete and static analysis tools
 # can catch typos (e.g. ``"lac"`` instead of ``"lake"``) at type-check time.
 TypeMap = dict[LocationTypeName, list[str]]
