@@ -265,26 +265,18 @@ def test_fuzzy_search_with_type_filter(real_source):
 
 
 def test_multiple_disconnected_segments(real_source):
-    """Test searching for entities with disconnected segments (e.g., river split by lake).
+    """Disconnected segments of a river are merged into one feature that keeps each part.
 
-    La Venoge is split into two segments by a lake. This test verifies that:
-    1. Both segments are returned when searching
-    2. Each segment is independent (not connected)
-    3. Segments have different geometry properties (different coordinate counts)
+    La Venoge is stored as two disconnected segments: merge_segments unions them into a
+    single MultiLineString rather than returning one feature per segment.
     """
     results = real_source.search("Venoge", type="river")
 
-    # Should find multiple river segments with the same name
-    assert len(results) >= 2, f"Expected at least 2 segments for La Venoge, got {len(results)}"
+    assert len(results) == 1, f"Expected the La Venoge segments merged into 1 feature, got {len(results)}"
+    geometry = results[0]["geometry"]
+    assert geometry["type"] == "MultiLineString", f"Expected MultiLineString, got {geometry['type']}"
 
-    # All results should be LineStrings
-    for result in results:
-        assert result["geometry"]["type"] == "LineString", f"Expected LineString, got {result['geometry']['type']}"
-
-    # Check that segments have different coordinate counts (indicating they're different parts)
-    coord_counts = [len(r["geometry"]["coordinates"]) for r in results]
-    assert len(set(coord_counts)) > 1, "Expected segments to have different sizes, but they're identical"
-
-    # All should have the same name
-    names = {r["properties"]["name"] for r in results}
-    assert len(names) == 1, f"Expected all segments to have same name, got {names}"
+    # The parts stay distinct: not dissolved into one line
+    part_sizes = [len(part) for part in geometry["coordinates"]]
+    assert len(part_sizes) >= 2, f"Expected at least 2 parts, got {len(part_sizes)}"
+    assert len(set(part_sizes)) > 1, "Expected parts of different sizes, but they're identical"
