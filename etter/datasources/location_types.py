@@ -415,6 +415,7 @@ def merge_segments(features: list[Feature]) -> list[Feature]:
             merged.extend(group_features)
         else:
             ref = group_features[0]
-            combined = unary_union([f["geometry"] for f in group_features])
+            # A feature without bbox holds the (0, 0) placeholder of a missing geometry.
+            combined = unary_union([f["geometry"] for f in group_features if f.get("bbox") is not None])
             merged.append(make_feature(combined, ref.get("properties", {}), ref.get("id")))
     return merged
