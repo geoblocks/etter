@@ -168,6 +168,9 @@ def _write_to_postgis(gdf: gpd.GeoDataFrame, engine: Engine, table: str, schema:
         connection.execute(text(f"CREATE INDEX ON {schema}.{table} (({folded}))"))  # noqa: S608
         if _extension_installed(engine, "pg_trgm"):
             connection.execute(text(f"CREATE INDEX ON {schema}.{table} USING gin (({folded}) gin_trgm_ops)"))  # noqa: S608
+        # An expression index has no statistics until the table is analysed: the planner would
+        # take every folded name to match 0.5% of the rows.
+        connection.execute(text(f"ANALYZE {schema}.{table}"))  # noqa: S608
     print(f"  Written {len(gdf):,} rows to {schema}.{table}")
 
 

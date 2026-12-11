@@ -133,8 +133,10 @@ class PostGISDataSource:
             folded = sql_folded_name("name")
             print(f"CREATE INDEX ON <table> (({folded}));")
             print(f"CREATE INDEX ON <table> USING gin (({folded}) gin_trgm_ops);")
+            print("ANALYZE <table>;")
 
-        Without them every step scans the table, folding each name.
+        Without them every step scans the table, folding each name. ``ANALYZE`` gathers the
+        indexes' statistics, which the planner has none of until then.
 
     Example: unmodified SwissNames3D table::
 
