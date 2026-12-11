@@ -192,7 +192,7 @@ def _build_type_map() -> TypeMap:
 IGN_BDCARTO_TYPE_MAP: TypeMap = _build_type_map()
 
 
-_FR_ARTICLES = ("le ", "la ", "les ", "l'", "l'", "de ", "du ", "des ")
+_FR_ARTICLES = ("le ", "la ", "les ", "l'", "l’", "de ", "du ", "des ")
 
 
 def _index_keys(name: str) -> list[str]:
