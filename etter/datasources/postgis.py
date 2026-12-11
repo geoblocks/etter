@@ -8,7 +8,7 @@ table may store native dataset-specific type values (e.g. SwissNames3D's
 
 When native values are stored, pass a ``type_map`` mapping normalized etter
 type names to lists of raw column values, the same format as
-``SwissNames3DSource.OBJEKTART_TYPE_MAP``.  The datasource then translates
+``SWISSNAMES3D_TYPE_MAP``.  The datasource then translates
 in both directions: raw → normalized for output, normalized → raw for SQL
 type filters.
 
@@ -100,15 +100,15 @@ class PostGISDataSource:
             ``"EPSG:4326"`` (no reprojection).
         type_map: Optional mapping from **normalized etter type names** to
             **lists of raw type column values** present in the database.
-            This is the same format as ``SwissNames3DSource.OBJEKTART_TYPE_MAP``
-            and ``IGNBDCartoSource.IGN_BDCARTO_TYPE_MAP``, so they can be
-            passed directly::
+            This is the same format as ``SWISSNAMES3D_TYPE_MAP``,
+            ``SWISSBOUNDARIES3D_TYPE_MAP`` and ``IGN_BDCARTO_TYPE_MAP``, so they
+            can be passed directly::
 
-                from etter.datasources.swissnames3d import OBJEKTART_TYPE_MAP
+                from etter.datasources import SWISSNAMES3D_TYPE_MAP
                 source = PostGISDataSource(
                     engine,
                     table="public.swissnames3d",
-                    type_map=OBJEKTART_TYPE_MAP,
+                    type_map=SWISSNAMES3D_TYPE_MAP,
                 )
 
             When ``type_map`` is provided the datasource:
@@ -139,14 +139,13 @@ class PostGISDataSource:
     Example: unmodified SwissNames3D table::
 
         from sqlalchemy import create_engine
-        from etter.datasources import PostGISDataSource
-        from etter.datasources.swissnames3d import OBJEKTART_TYPE_MAP
+        from etter.datasources import SWISSNAMES3D_TYPE_MAP, PostGISDataSource
 
         engine = create_engine(...)
         source = PostGISDataSource(
             engine,
             table="public.swissnames3d",
-            type_map=OBJEKTART_TYPE_MAP,
+            type_map=SWISSNAMES3D_TYPE_MAP,
         )
         results = source.search("Lac Léman", type="lake")
     """

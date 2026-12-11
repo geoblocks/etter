@@ -12,7 +12,8 @@ import typing
 
 import pytest
 
-from etter.datasources import LocationTypeName, TypeMap
+from etter import datasources
+from etter.datasources import LocationTypeName, TypeMap, swissboundaries3d
 from etter.datasources.ign_bdcarto import IGN_BDCARTO_TYPE_MAP, _build_type_map
 from etter.datasources.location_types import ALL_CATEGORIES, ALL_TYPES
 from etter.datasources.swissnames3d import OBJEKTART_TYPE_MAP
@@ -128,3 +129,16 @@ class TestIgnBdcartoTypeMapKeys:
             assert all(isinstance(v, str) for v in values), (
                 f"_build_type_map() produced non-string values for key {key!r}: {values!r}"
             )
+
+
+class TestPublicHelpers:
+    """The type maps and type helpers other projects use are exported from etter.datasources."""
+
+    def test_type_maps_are_the_modules_own(self) -> None:
+        assert datasources.SWISSNAMES3D_TYPE_MAP is OBJEKTART_TYPE_MAP
+        assert datasources.SWISSBOUNDARIES3D_TYPE_MAP is swissboundaries3d.OBJEKTART_TYPE_MAP
+        assert datasources.IGN_BDCARTO_TYPE_MAP is IGN_BDCARTO_TYPE_MAP
+
+    def test_type_helpers(self) -> None:
+        assert "lake" in datasources.get_matching_types("water")
+        assert "river" in datasources.MERGE_TYPES

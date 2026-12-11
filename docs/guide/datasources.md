@@ -66,7 +66,22 @@ source = PostGISDataSource(
 results = source.search("Genève", type="municipality")
 ```
 
-The `type_map` maps **normalized type names** (as used by etter's type system) to lists of **raw values** in the database's type column — the same direction as `SwissNames3DSource`'s `OBJEKTART_TYPE_MAP`.
+The `type_map` maps **normalized type names** (as used by etter's type system) to lists of **raw values** in the database's type column — the same direction as the maps of the built-in datasets.
+
+Those maps are exported, so a table loaded from SwissNames3D, swissBOUNDARIES3D or BD-CARTO with its raw type values needs no map of its own:
+
+```python
+from etter.datasources import SWISSNAMES3D_TYPE_MAP, PostGISDataSource
+
+source = PostGISDataSource(
+    connection="postgresql+psycopg2://...",
+    table="public.swissnames3d",
+    type_map=SWISSNAMES3D_TYPE_MAP,  # or SWISSBOUNDARIES3D_TYPE_MAP, IGN_BDCARTO_TYPE_MAP
+)
+results = source.search("Lac Léman", type="lake")
+```
+
+`get_matching_types` (the concrete types of a type or category) and `MERGE_TYPES` (the types whose segments are merged) are exported from `etter.datasources` too, for code that queries such a table itself.
 
 Use the `TypeMap` type alias when defining your own map to get editor auto-complete and static validation of keys:
 
