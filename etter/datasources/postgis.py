@@ -125,7 +125,7 @@ class PostGISDataSource:
     .. note::
         Every step compares the name folded by ``sql_folded_name()``, an index on the bare
         name column is not used. For large tables, index the folded name: a B-tree serves the
-        exact step, a trigram index the substring step::
+        exact step, a trigram index the fuzzy and substring steps::
 
             from etter.datasources.text import sql_folded_name
 
@@ -133,7 +133,7 @@ class PostGISDataSource:
             print(f"CREATE INDEX ON <table> (({folded}));")
             print(f"CREATE INDEX ON <table> USING gin (({folded}) gin_trgm_ops);")
 
-        The fuzzy step scans every row (``word_similarity()`` is not indexable).
+        Without them every step scans the table, folding each name.
 
     Example: unmodified SwissNames3D table::
 
@@ -416,25 +416,20 @@ class PostGISDataSource:
         normalized_query = normalize_name(name)
         name_expr = sql_folded_name(self._name_col)
         type_clause, type_params = self._type_filter_sql(type_filter)
-        # Compute word_similarity() once in the subquery and reuse it via the
-        # "sim" alias, rather than evaluating it separately for the WHERE
-        # filter and the ORDER BY sort.
+        # The <% operator, not word_similarity() > threshold: a trigram index serves the operator
+        # only. Its threshold is a setting, set for this transaction.
         sql = sa.text(f"""
-            SELECT id, name, type, geometry FROM (
-                SELECT {cols}, word_similarity(:query, {name_expr}) AS sim
-                FROM {self._table} WHERE TRUE{type_clause}
-            ) AS scored
-            WHERE sim > :threshold
-            ORDER BY sim DESC
+            SELECT {cols} FROM {self._table}
+            WHERE :query <% {name_expr}{type_clause}
+            ORDER BY word_similarity(:query, {name_expr}) DESC
             LIMIT :limit
         """)  # noqa: S608
-        params: dict[str, Any] = {
-            "query": normalized_query,
-            "threshold": self._fuzzy_threshold,
-            "limit": fetch_limit,
-            **type_params,
-        }
+        params: dict[str, Any] = {"query": normalized_query, "limit": fetch_limit, **type_params}
         try:
+            conn.execute(
+                sa.text("SELECT set_config('pg_trgm.word_similarity_threshold', :threshold, true)"),
+                {"threshold": str(self._fuzzy_threshold)},
+            )
             result = conn.execute(sql, params)
             return [self._row_to_feature(row) for row in result]
         except Exception:

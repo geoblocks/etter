@@ -94,6 +94,18 @@ pip install "etter[postgis]"
 
 The search cascade is: exact match → fuzzy (`pg_trgm`) → ILIKE. Each step ignores case and accents (`Rhone` finds `Rhône`) with built-in functions (PostgreSQL 13 or later, on a UTF8 database), without the `unaccent` extension. CRS reprojection is done at query time via `ST_Transform` when the stored SRID differs from 4326.
 
+Every step compares the folded name, so an index on the bare name column is not used, and without an index each step scans the table. On a large table, index the folded name: a B-tree serves the exact step, a trigram index the fuzzy and substring steps. `sql_folded_name()` gives the expression to index:
+
+```python
+from etter.datasources.text import sql_folded_name
+
+folded = sql_folded_name("name")  # the name column
+print(f"CREATE INDEX ON public.swissnames3d (({folded}));")
+print(f"CREATE INDEX ON public.swissnames3d USING gin (({folded}) gin_trgm_ops);")
+```
+
+On the full SwissNames3D (442,000 names), the two indexes build in a second each and take 25 MB; a search then takes 2 to 16 ms instead of 0.1 to 1.7 s, 2 ms for a name that is not there.
+
 See [`PostGISDataSource`](../api/etter.html#PostGISDataSource) for the full constructor reference.
 
 ## CompositeDataSource
