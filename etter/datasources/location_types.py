@@ -391,6 +391,18 @@ def format_features(features: list[Feature], geometry_format: GeometryFormat) ->
     return features
 
 
+def _without_repeated_rows(features: list[Feature]) -> list[Feature]:
+    """
+    Keep the first of the features that share an id and a geometry.
+
+    The geometry is compared too: an id may be missing, or shared by the parts of one place.
+    """
+    kept: dict[tuple[Any, bytes], Feature] = {}
+    for f in features:
+        kept.setdefault((f.get("id"), f["geometry"].wkb), f)
+    return list(kept.values())
+
+
 def merge_segments(features: list[Feature]) -> list[Feature]:
     """
     Merge features that share the same (name, type) by unioning their geometries,
@@ -401,7 +413,8 @@ def merge_segments(features: list[Feature]) -> list[Feature]:
     "Rhône" they expect the full course of the river, not an arbitrary single
     segment.  Settlement and administrative types (city, municipality, …) are
     excluded because two places with the same name are distinct and must not be
-    conflated.
+    conflated. Of those, a row repeated with the same id and geometry is kept once:
+    a dataset may hold several rows for one place (SwissNames3D does for some schools).
 
     The features hold shapely geometries, as ``make_feature`` builds them.
     """
@@ -414,7 +427,7 @@ def merge_segments(features: list[Feature]) -> list[Feature]:
     merged: list[Feature] = []
     for (_name, ftype), group_features in groups.items():
         if len(group_features) == 1 or ftype not in MERGE_TYPES:
-            merged.extend(group_features)
+            merged.extend(_without_repeated_rows(group_features))
         else:
             ref = group_features[0]
             # A feature without bbox holds the (0, 0) placeholder of a missing geometry.
