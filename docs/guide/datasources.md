@@ -118,7 +118,7 @@ results = source.search("Geneva", type="settlement")
 
 ## Geometry Format
 
-`search()` returns GeoJSON geometries by default. Pass `geometry_format="wkb"` (a hex-encoded WKB string), `"wkt"` or `"shapely"` to skip writing and parsing GeoJSON on the way to `apply_spatial_relation()`, which reads them all: a canton outline comes 20 to 35 times faster as WKB, and `PostGISDataSource` then fetches `ST_AsBinary` instead of `ST_AsGeoJSON`:
+`search()` and `get_by_id()` return GeoJSON geometries by default. Pass `geometry_format="wkb"` (a hex-encoded WKB string), `"wkt"` or `"shapely"` to skip writing and parsing GeoJSON on the way to `apply_spatial_relation()`, which reads them all: a canton outline comes 20 to 35 times faster as WKB:
 
 ```python
 from etter import apply_spatial_relation
@@ -217,8 +217,8 @@ class MyDataSource:
         # Return Feature dicts in WGS84, best match first, their geometry in geometry_format
         ...
 
-    def get_by_id(self, feature_id: str) -> dict | None:
-        # Return a feature by its unique ID
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> dict | None:
+        # Return a feature by its unique ID, its geometry in geometry_format
         ...
 ```
 

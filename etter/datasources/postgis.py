@@ -455,15 +455,16 @@ class PostGISDataSource:
             logger.exception("Fuzzy search failed for %r", name)
             return []
 
-    def get_by_id(self, feature_id: str) -> Feature | None:
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
         Get a specific feature by its unique identifier.
 
         Args:
             feature_id: Value of the ``id`` column.
+            geometry_format: Format of the feature's geometry, as for ``search``.
 
         Returns:
-            The matching GeoJSON Feature dict, or ``None`` if not found.
+            The matching Feature dict, its geometry in ``geometry_format``, or ``None`` if not found.
         """
         sa = _require_sqlalchemy()
         cols = self._build_select_columns()
@@ -474,7 +475,7 @@ class PostGISDataSource:
             try:
                 result = conn.execute(sql, {"id": feature_id})
                 row = result.fetchone()
-                return format_features([self._row_to_feature(row)], "geojson")[0] if row else None
+                return format_features([self._row_to_feature(row)], geometry_format)[0] if row else None
             except Exception:
                 logger.exception("get_by_id failed for %r", feature_id)
                 return None

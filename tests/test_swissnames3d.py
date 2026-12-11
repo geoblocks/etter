@@ -114,6 +114,18 @@ def test_coordinate_conversion(source):
     assert 46.9 < coords[1] < 47.0  # Latitude
 
 
+@pytest.mark.parametrize(("geometry_format", "geometry_type"), [("wkt", str), ("wkb", str), ("shapely", BaseGeometry)])
+def test_get_by_id_geometry_format(source, geometry_format, geometry_type):
+    """get_by_id writes the geometry in the requested format, the same as in GeoJSON."""
+    expected = source.get_by_id("uuid-lake-geneva")
+    feature = source.get_by_id("uuid-lake-geneva", geometry_format=geometry_format)
+    assert expected is not None and feature is not None
+    assert feature["bbox"] == expected["bbox"]
+    assert isinstance(feature["geometry"], geometry_type)
+    # geojson rounds coordinates to 6 decimals
+    assert parse_geometry(feature["geometry"]).equals_exact(parse_geometry(expected["geometry"]), tolerance=1e-6)
+
+
 def test_get_by_id(source):
     """Test retrieving feature by ID."""
     feature = source.get_by_id("uuid-rhone")

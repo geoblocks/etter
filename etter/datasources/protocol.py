@@ -63,15 +63,16 @@ class GeoDataSource(Protocol):
         """
         ...
 
-    def get_by_id(self, feature_id: str) -> Feature | None:
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
         Get a specific feature by its unique identifier.
 
         Args:
             feature_id: Unique identifier from the data source.
+            geometry_format: Format of the feature's geometry, as for ``search``.
 
         Returns:
-            The matching GeoJSON Feature dict, or None if not found.
+            The matching Feature dict, its geometry in ``geometry_format``, or None if not found.
         """
         ...
 

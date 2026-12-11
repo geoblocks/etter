@@ -12,6 +12,11 @@ from ..models import GeometryFormat
 from .protocol import GeoDataSource
 
 
+def _format_arg(geometry_format: GeometryFormat) -> dict[str, GeometryFormat]:
+    """Return the geometry format argument for a source: none for GeoJSON, so a source without the parameter works."""
+    return {} if geometry_format == "geojson" else {"geometry_format": geometry_format}
+
+
 @runtime_checkable
 class _Preloadable(Protocol):
     def preload(self) -> None: ...
@@ -72,24 +77,24 @@ class CompositeDataSource:
         """
         merged: list[Feature] = []
 
-        format_arg = {} if geometry_format == "geojson" else {"geometry_format": geometry_format}
         for source in self._sources:
-            merged.extend(source.search(name, type=type, max_results=max_results, **format_arg))
+            merged.extend(source.search(name, type=type, max_results=max_results, **_format_arg(geometry_format)))
 
         return merged
 
-    def get_by_id(self, feature_id: str) -> Feature | None:
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
         Get a feature by ID, trying each source in order.
 
         Args:
             feature_id: Unique identifier to look up.
+            geometry_format: Format of the feature's geometry, passed to the sources as by ``search``.
 
         Returns:
-            The first matching GeoJSON Feature dict, or None.
+            The first matching Feature dict, its geometry in ``geometry_format``, or None.
         """
         for source in self._sources:
-            result = source.get_by_id(feature_id)
+            result = source.get_by_id(feature_id, **_format_arg(geometry_format))
             if result is not None:
                 return result
         return None

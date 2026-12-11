@@ -233,6 +233,15 @@ def test_get_by_id_found(source):
     assert feature["properties"]["type"] == "city"
 
 
+def test_get_by_id_geometry_format(source):
+    """get_by_id writes the geometry as hex-encoded WKB when asked, the same as in GeoJSON."""
+    expected = source.get_by_id("feat-001")
+    feature = source.get_by_id("feat-001", geometry_format="wkb")
+    assert expected is not None and feature is not None
+    assert feature["bbox"] == expected["bbox"]
+    assert parse_geometry(feature["geometry"]).equals_exact(parse_geometry(expected["geometry"]), tolerance=1e-6)
+
+
 def test_get_by_id_not_found(source):
     """get_by_id returns None for an unknown id."""
     result = source.get_by_id("does-not-exist-99999")

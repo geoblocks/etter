@@ -44,6 +44,10 @@ class FormatStub(StubSource):
         self.geometry_formats.append(geometry_format)
         return self._features[:max_results]
 
+    def get_by_id(self, feature_id: str, geometry_format: str = "geojson") -> Feature | None:
+        self.geometry_formats.append(geometry_format)
+        return super().get_by_id(feature_id)
+
 
 class PreloadableStub(StubSource):
     def __init__(self, *args, **kwargs):
@@ -153,6 +157,15 @@ def test_get_by_id_falls_through_to_second_source():
     composite = CompositeDataSource(StubSource([a]), StubSource([b]))
     result = composite.get_by_id("b1")
     assert result is b
+
+
+def test_get_by_id_passes_the_geometry_format():
+    """As for search: a format is passed to the sources, GeoJSON is not passed at all."""
+    stub = FormatStub([make_feature("Bern", "city", "a1")])
+    composite = CompositeDataSource(stub, StubSource([]))
+    assert composite.get_by_id("a1") is not None
+    assert composite.get_by_id("a1", geometry_format="wkb") is not None
+    assert stub.geometry_formats == ["geojson", "wkb"]
 
 
 def test_get_by_id_returns_none_when_not_found():
