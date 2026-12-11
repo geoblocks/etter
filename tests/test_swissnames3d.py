@@ -261,6 +261,18 @@ def test_real_search_lake(real_source):
         assert "Polygon" in geom_types or "MultiPolygon" in geom_types
 
 
+def test_real_search_mountain_finds_massif(real_source):
+    """A search typed "mountain" finds Pilatus, which SwissNames3D stores as Massiv."""
+    results = real_source.search("Pilatus", type="mountain")
+    assert any(r["properties"]["name"] == "Pilatus" and r["properties"]["type"] == "massif" for r in results)
+
+
+def test_real_search_mountain_finds_hill(real_source):
+    """A search typed "mountain" finds Gurten, which SwissNames3D stores as Haupthuegel."""
+    results = real_source.search("Gurten", type="mountain")
+    assert any(r["properties"]["name"] == "Gurten" and r["properties"]["type"] == "hill" for r in results)
+
+
 def test_fuzzy_search_partial_name(real_source):
     """Test fuzzy matching for partial river names (e.g., 'Venoge' matching 'La Venoge')."""
     # Search for "Venoge" without "La" should still match "La Venoge" via fuzzy matching

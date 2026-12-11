@@ -168,7 +168,7 @@ All datasources share a common type hierarchy for fuzzy type matching. Query wit
 |----------|--------------------------|
 | `water` | `lake`, `river`, `pond`, `spring`, `glacier` |
 | `landforms` | `mountain`, `peak`, `hill`, `pass`, `valley` |
-| `mountain` | `mountain`, `peak` |
+| `mountain` | `mountain`, `peak`, `massif`, `hill` |
 | `natural` | `cave`, `forest`, `nature_reserve` |
 | `island` | `island`, `peninsula` |
 | `settlement` | `city`, `town`, `village`, `hamlet` |
