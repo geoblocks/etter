@@ -5,6 +5,9 @@ from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
 
+from ..models import GeometryFormat
+from .location_types import format_features
+
 if TYPE_CHECKING:
     import geopandas as gpd
 
@@ -122,15 +125,16 @@ class GeoDataFrameSource:
     def _fuzzy_search(self, normalized: str, threshold: float = 75.0) -> list[int]:
         return fuzzy_search_index(normalized, self._token_index, self._name_index, threshold)
 
-    def get_by_id(self, feature_id: str) -> Feature | None:
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
         Get a specific feature by its unique identifier.
 
         Args:
             feature_id: Unique identifier (e.g. a UUID, ``cleabs`` string, or row index).
+            geometry_format: Format of the feature's geometry, as for ``search``.
 
         Returns:
-            The matching GeoJSON Feature dict, or None if not found.
+            The matching Feature dict, its geometry in ``geometry_format``, or None if not found.
         """
         self._ensure_loaded()
         assert self._gdf is not None
@@ -138,13 +142,13 @@ class GeoDataFrameSource:
         if self._id_col:
             matches = self._gdf[self._gdf[self._id_col].astype(str) == feature_id]
             if not matches.empty:
-                return self._row_to_feature(matches.index[0])
+                return format_features([self._row_to_feature(matches.index[0])], geometry_format)[0]
 
         # Fallback: try as row index
         try:
             idx = int(feature_id)
             if 0 <= idx < len(self._gdf):
-                return self._row_to_feature(idx)
+                return format_features([self._row_to_feature(idx)], geometry_format)[0]
         except ValueError:
             pass
 

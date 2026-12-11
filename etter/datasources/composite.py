@@ -8,7 +8,13 @@ from typing import Protocol, runtime_checkable
 
 from geojson import Feature
 
+from ..models import GeometryFormat
 from .protocol import GeoDataSource
+
+
+def _format_arg(geometry_format: GeometryFormat) -> dict[str, GeometryFormat]:
+    """Return the geometry format argument for a source: none for GeoJSON, so a source without the parameter works."""
+    return {} if geometry_format == "geojson" else {"geometry_format": geometry_format}
 
 
 @runtime_checkable
@@ -54,6 +60,7 @@ class CompositeDataSource:
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[Feature]:
         """
         Search all registered sources and return merged.
@@ -62,29 +69,32 @@ class CompositeDataSource:
             name: Location name to search for.
             type: Optional type hint passed through to every source.
             max_results: Maximum results per source.
+            geometry_format: Format of the features' geometries, passed to every source. Not
+                passed when "geojson", so that a source written before the parameter still works.
 
         Returns:
-            List of GeoJSON Feature dicts, merged from all sources.
+            List of Feature dicts, merged from all sources, their geometry in ``geometry_format``.
         """
         merged: list[Feature] = []
 
         for source in self._sources:
-            merged.extend(source.search(name, type=type, max_results=max_results))
+            merged.extend(source.search(name, type=type, max_results=max_results, **_format_arg(geometry_format)))
 
         return merged
 
-    def get_by_id(self, feature_id: str) -> Feature | None:
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
         Get a feature by ID, trying each source in order.
 
         Args:
             feature_id: Unique identifier to look up.
+            geometry_format: Format of the feature's geometry, passed to the sources as by ``search``.
 
         Returns:
-            The first matching GeoJSON Feature dict, or None.
+            The first matching Feature dict, its geometry in ``geometry_format``, or None.
         """
         for source in self._sources:
-            result = source.get_by_id(feature_id)
+            result = source.get_by_id(feature_id, **_format_arg(geometry_format))
             if result is not None:
                 return result
         return None

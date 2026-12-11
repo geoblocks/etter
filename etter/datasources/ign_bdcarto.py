@@ -33,10 +33,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from geojson import Feature
-from shapely.geometry import mapping
 
+from ..models import GeometryFormat
 from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
-from .location_types import TypeMap, get_matching_types, merge_segments
+from .location_types import TypeMap, format_features, get_matching_types, make_feature, merge_segments
 from .text import normalize_name
 
 if TYPE_CHECKING:
@@ -366,22 +366,13 @@ class IGNBDCartoSource(GeoDataFrameSource):
         return str(row[_TYPE_COL]) if not _is_missing(row.get(_TYPE_COL)) else "unknown"
 
     def _row_to_feature(self, idx: int) -> Feature:
-        """Convert a GeoDataFrame row to a GeoJSON Feature dict (WGS84)."""
+        """Convert a GeoDataFrame row to a Feature holding its WGS84 shapely geometry."""
         assert self._gdf is not None
         row = self._gdf.iloc[idx]
 
         name = str(row[_NAME_COL])
         normalized_type = self._row_type(idx)
         feature_id = str(row["cleabs"]) if not _is_missing(row.get("cleabs")) else str(idx)
-
-        geom = row.geometry
-        if geom is None or geom.is_empty:
-            geometry: dict[str, Any] = {"type": "Point", "coordinates": [0, 0]}
-            bbox = None
-        else:
-            geometry = mapping(geom)
-            bounds = geom.bounds
-            bbox: tuple[float, float, float, float] | None = (bounds[0], bounds[1], bounds[2], bounds[3])
 
         skip_cols = {_NAME_COL, _TYPE_COL, "geometry", "cleabs"}
         properties: dict[str, Any] = {
@@ -395,13 +386,14 @@ class IGNBDCartoSource(GeoDataFrameSource):
                 if val is not None:
                     properties[col] = val
 
-        return Feature(geometry=geometry, properties=properties, id=feature_id, bbox=bbox)
+        return make_feature(row.geometry, properties, feature_id)
 
     def search(
         self,
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[Feature]:
         """
         Search for geographic features by name.
@@ -416,9 +408,11 @@ class IGNBDCartoSource(GeoDataFrameSource):
                   (``"department"``, ``"city"``, ``"river"``) and category hints
                   (``"administrative"``, ``"water"``).
             max_results: Maximum number of results.
+            geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
+                "wkb" (hex-encoded) or "shapely".
 
         Returns:
-            List of GeoJSON Feature dicts in WGS84. Empty list if no match.
+            List of Feature dicts in WGS84, their geometry in ``geometry_format``. Empty list if no match.
         """
         self._ensure_loaded()
 
@@ -442,7 +436,7 @@ class IGNBDCartoSource(GeoDataFrameSource):
 
         features = merge_segments(features)
 
-        return features[:max_results]
+        return format_features(features[:max_results], geometry_format)
 
     def get_available_types(self) -> list[str]:
         """

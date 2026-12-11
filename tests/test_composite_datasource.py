@@ -33,6 +33,22 @@ class StubSource:
         return self._types
 
 
+class FormatStub(StubSource):
+    """Stub source that takes a geometry format and records it."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.geometry_formats: list[str] = []
+
+    def search(self, _name: str, type: str | None = None, max_results: int = 10, geometry_format: str = "geojson"):  # noqa: ARG002
+        self.geometry_formats.append(geometry_format)
+        return self._features[:max_results]
+
+    def get_by_id(self, feature_id: str, geometry_format: str = "geojson") -> Feature | None:
+        self.geometry_formats.append(geometry_format)
+        return super().get_by_id(feature_id)
+
+
 class PreloadableStub(StubSource):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -113,6 +129,17 @@ def test_search_passes_type_and_name_to_sources():
     assert received == {"name": "Bern", "type": "city"}
 
 
+def test_search_passes_the_geometry_format():
+    """A geometry format is passed to every source; GeoJSON, the default, is not passed at all."""
+    stub = FormatStub([make_feature("Rhône", "river", "a1")])
+    composite = CompositeDataSource(stub, StubSource([make_feature("Rhône", "river", "b1")]))
+    composite.search("Rhône", geometry_format="geojson")
+    assert stub.geometry_formats == ["geojson"]
+    with pytest.raises(TypeError):
+        composite.search("Rhône", geometry_format="wkb")  # StubSource takes no format
+    assert stub.geometry_formats == ["geojson", "wkb"]
+
+
 # --- get_by_id ---
 
 
@@ -130,6 +157,15 @@ def test_get_by_id_falls_through_to_second_source():
     composite = CompositeDataSource(StubSource([a]), StubSource([b]))
     result = composite.get_by_id("b1")
     assert result is b
+
+
+def test_get_by_id_passes_the_geometry_format():
+    """As for search: a format is passed to the sources, GeoJSON is not passed at all."""
+    stub = FormatStub([make_feature("Bern", "city", "a1")])
+    composite = CompositeDataSource(stub, StubSource([]))
+    assert composite.get_by_id("a1") is not None
+    assert composite.get_by_id("a1", geometry_format="wkb") is not None
+    assert stub.geometry_formats == ["geojson", "wkb"]
 
 
 def test_get_by_id_returns_none_when_not_found():

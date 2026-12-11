@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from etter.datasources import SwissBoundaries3DSource
+from etter.geometry_format import parse_geometry
 
 # Path to the synthetic fixture
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "swissboundaries3d_sample.json"
@@ -50,6 +51,15 @@ def test_search_exact(source):
     assert len(results) == 2  # Fixture has 2 Bern entries (canton + district)
     names = {r["properties"]["name"] for r in results}
     assert "Bern" in names
+
+
+def test_search_geometry_format(source):
+    """Geometries come as hex-encoded WKB when asked, the same as in GeoJSON."""
+    expected = source.search("Bern")
+    results = source.search("Bern", geometry_format="wkb")
+    assert [r["bbox"] for r in results] == [f["bbox"] for f in expected]
+    for result, feature in zip(results, expected, strict=True):
+        assert parse_geometry(result["geometry"]).equals_exact(parse_geometry(feature["geometry"]), tolerance=1e-6)
 
 
 def test_structure(source):

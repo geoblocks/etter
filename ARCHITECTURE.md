@@ -319,7 +319,7 @@ class MyDataSource:
         """Return concrete types this datasource can return."""
         return ["lake", "river", "city", "restaurant", "hospital"]
 
-    def search(self, name: str, type: str | None = None, max_results: int = 10):
+    def search(self, name: str, type: str | None = None, max_results: int = 10, geometry_format="geojson"):
         # Map native types to standard hierarchy
         # Use location_types.get_matching_types(type) for fuzzy matching
         pass

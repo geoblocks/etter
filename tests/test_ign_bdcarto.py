@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from etter.datasources.ign_bdcarto import IGNBDCartoSource
+from etter.geometry_format import parse_geometry
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "ign_bdcarto_sample.json"
 DATA_DIR = Path(__file__).parent.parent / "data" / "bdcarto"
@@ -133,6 +134,15 @@ def test_segment_merging_river(source):
     results = source.search("la Seine", type="river")
     assert len(results) == 1
     assert results[0]["geometry"]["type"] in ("LineString", "MultiLineString")
+
+
+def test_segment_merging_river_as_wkb(source):
+    """The merged segments of 'la Seine' come as hex-encoded WKB when asked, the same as in GeoJSON."""
+    expected = source.search("la Seine", type="river")
+    results = source.search("la Seine", type="river", geometry_format="wkb")
+    assert len(results) == 1
+    assert results[0]["bbox"] == expected[0]["bbox"]
+    assert parse_geometry(results[0]["geometry"]).equals_exact(parse_geometry(expected[0]["geometry"]), tolerance=1e-6)
 
 
 def test_no_segment_merging_for_settlements(source):

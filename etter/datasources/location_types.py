@@ -13,11 +13,15 @@ of type "lake", "river", "pond", etc.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Literal
+from typing import Any, Literal
 
 from geojson import Feature
-from shapely.geometry import mapping, shape
+from shapely.geometry import Point, mapping
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
+
+from ..geometry_format import format_geometry
+from ..models import GeometryFormat
 
 # Type hierarchy: category → list of concrete types
 # This enables fuzzy matching (category matches multiple concrete types)
@@ -350,6 +354,41 @@ MERGE_TYPES: frozenset[str] = frozenset(
 )
 
 
+def make_feature(geometry: BaseGeometry | None, properties: dict[str, Any], feature_id: str | None) -> Feature:
+    """
+    Build a feature holding a shapely geometry, for ``merge_segments`` and ``format_features``.
+
+    A missing or empty geometry becomes the point (0, 0), without a bbox.
+    """
+    if geometry is None or geometry.is_empty:
+        geometry, bbox = Point(0, 0), None
+    else:
+        bbox = geometry.bounds
+    # geojson.Feature would write a shapely geometry as GeoJSON straight away.
+    feature = Feature(geometry=None, properties=properties, id=feature_id, bbox=bbox)
+    feature["geometry"] = geometry
+    return feature
+
+
+def format_features(features: list[Feature], geometry_format: GeometryFormat) -> list[Feature]:
+    """
+    Write the shapely geometries of features built by ``make_feature`` in *geometry_format*.
+
+    A "geojson" feature is a GeoJSON Feature, its coordinates rounded to 6 decimals; in another
+    format, its geometry is a WKT or hex-encoded WKB string, or the shapely geometry itself.
+    """
+    if geometry_format == "shapely":
+        return features
+    if geometry_format == "geojson":
+        return [
+            Feature(geometry=mapping(f["geometry"]), properties=f["properties"], id=f.get("id"), bbox=f.get("bbox"))
+            for f in features
+        ]
+    for f in features:
+        f["geometry"] = format_geometry(f["geometry"], geometry_format)
+    return features
+
+
 def merge_segments(features: list[Feature]) -> list[Feature]:
     """
     Merge features that share the same (name, type) by unioning their geometries,
@@ -361,6 +400,8 @@ def merge_segments(features: list[Feature]) -> list[Feature]:
     segment.  Settlement and administrative types (city, municipality, …) are
     excluded because two places with the same name are distinct and must not be
     conflated.
+
+    The features hold shapely geometries, as ``make_feature`` builds them.
     """
     groups: dict[tuple[str, str], list[Feature]] = defaultdict(list)
     for f in features:
@@ -373,16 +414,8 @@ def merge_segments(features: list[Feature]) -> list[Feature]:
         if len(group_features) == 1 or ftype not in MERGE_TYPES:
             merged.extend(group_features)
         else:
-            geoms = [shape(f["geometry"]) for f in group_features if f.get("geometry") and f["geometry"].get("type")]
-            combined = unary_union(geoms)
             ref = group_features[0]
-            bounds = combined.bounds
-            merged.append(
-                Feature(
-                    geometry=mapping(combined),
-                    properties=ref.get("properties", {}),
-                    id=ref.get("id"),
-                    bbox=tuple(bounds) if bounds else None,
-                )
-            )
+            # A feature without bbox holds the (0, 0) placeholder of a missing geometry.
+            combined = unary_union([f["geometry"] for f in group_features if f.get("bbox") is not None])
+            merged.append(make_feature(combined, ref.get("properties", {}), ref.get("id")))
     return merged

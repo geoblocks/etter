@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
 from shapely import force_2d
-from shapely.geometry import mapping
 
+from ..models import GeometryFormat
 from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
-from .location_types import TypeMap, get_matching_types, merge_segments
+from .location_types import TypeMap, format_features, get_matching_types, make_feature, merge_segments
 from .text import normalize_name
 
 if TYPE_CHECKING:
@@ -292,7 +292,7 @@ class SwissNames3DSource(GeoDataFrameSource):
         return _objektart_to_type(raw_type)
 
     def _row_to_feature(self, idx: int) -> Feature:
-        """Convert a GeoDataFrame row to a GeoJSON Feature dict with WGS84 geometry."""
+        """Convert a GeoDataFrame row to a Feature holding its WGS84 shapely geometry."""
         assert self._gdf is not None
         row = self._gdf.iloc[idx]
 
@@ -300,16 +300,6 @@ class SwissNames3DSource(GeoDataFrameSource):
         normalized_type = self._row_type(idx)
 
         feature_id = str(row[self._id_col]) if self._id_col and row.get(self._id_col) else str(idx)
-
-        # Geometry is already in WGS84 (2D) — pre-converted at load time
-        geom = row.geometry
-        if geom is None or geom.is_empty:
-            geometry = {"type": "Point", "coordinates": [0, 0]}
-            bbox = None
-        else:
-            geometry = mapping(geom)
-            bounds = geom.bounds
-            bbox = (bounds[0], bounds[1], bounds[2], bounds[3])
 
         properties: dict[str, Any] = {
             "name": name,
@@ -321,13 +311,15 @@ class SwissNames3DSource(GeoDataFrameSource):
             if val is not None:
                 properties[col] = val
 
-        return Feature(geometry=geometry, properties=properties, id=feature_id, bbox=bbox)
+        # Geometry is already in WGS84 (2D) — pre-converted at load time
+        return make_feature(row.geometry, properties, feature_id)
 
     def search(
         self,
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[Feature]:
         """
         Search for geographic features by name.
@@ -341,9 +333,11 @@ class SwissNames3DSource(GeoDataFrameSource):
             type: Optional type hint to filter results. If provided, only features
                   of this type are returned.
             max_results: Maximum number of results to return.
+            geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
+                "wkb" (hex-encoded) or "shapely".
 
         Returns:
-            List of matching GeoJSON Feature dicts. If type is provided, only
+            List of matching Feature dicts, their geometry in ``geometry_format``. If type is provided, only
             features of that type are returned. Empty list if no matches found.
         """
         self._ensure_loaded()
@@ -370,7 +364,7 @@ class SwissNames3DSource(GeoDataFrameSource):
         features = [self._row_to_feature(idx) for idx in indices]
 
         features = merge_segments(features)
-        return features[:max_results]
+        return format_features(features[:max_results], geometry_format)
 
     def get_available_types(self) -> list[str]:
         """

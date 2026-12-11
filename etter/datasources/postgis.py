@@ -24,13 +24,14 @@ which pulls in ``sqlalchemy``.
 
 from __future__ import annotations
 
-import json
 import logging
 from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
 
-from .location_types import TypeMap, get_matching_types, merge_segments
+from ..geometry_format import parse_geometry
+from ..models import GeometryFormat
+from .location_types import TypeMap, format_features, get_matching_types, make_feature, merge_segments
 from .text import normalize_name
 
 logger = logging.getLogger(__name__)
@@ -226,19 +227,11 @@ class PostGISDataSource:
         return self._raw_to_normalized.get(raw_type, raw_type)
 
     def _row_to_feature(self, row: Row) -> Feature:
-        """Convert a SQLAlchemy Row to a GeoJSON Feature dict."""
+        """Convert a SQLAlchemy Row to a Feature holding its shapely geometry."""
         feature_id = str(row.id)
         name = str(row.name)
         raw_type = getattr(row, "type", None)
         normalized_type = self._normalize_type(raw_type)
-
-        geojson_str = row.geojson
-        if geojson_str:
-            geometry = json.loads(geojson_str)
-        else:
-            geometry = {"type": "Point", "coordinates": [0, 0]}
-
-        bbox = _bbox_from_geojson(geometry)
 
         properties: dict[str, Any] = {
             "name": name,
@@ -246,15 +239,21 @@ class PostGISDataSource:
             "confidence": 1.0,
         }
 
-        return Feature(geometry=geometry, properties=properties, id=feature_id, bbox=bbox)
+        geometry = parse_geometry(row.geometry) if row.geometry is not None else None
+        return make_feature(geometry, properties, feature_id)
 
     def _build_select_columns(self) -> str:
-        """Build the SELECT column list as a SQL fragment."""
+        """
+        Build the SELECT column list as a SQL fragment.
+
+        The geometry is selected as WKB, whatever the format asked for: parsing it is much
+        faster than parsing GeoJSON on a large outline, and it is less than half the size.
+        """
         type_expr = f", {self._type_col} AS type" if self._type_col else ", NULL AS type"
+        geom = self._geom_col
         if self._crs.upper() != "EPSG:4326":
-            geom_expr = f", ST_AsGeoJSON(ST_Transform({self._geom_col}, 4326)) AS geojson"
-        else:
-            geom_expr = f", ST_AsGeoJSON({self._geom_col}) AS geojson"
+            geom = f"ST_Transform({geom}, 4326)"
+        geom_expr = f", ST_AsBinary({geom}) AS geometry"
         return f"{self._id_col} AS id, {self._name_col} AS name{type_expr}{geom_expr}"
 
     def search(
@@ -262,6 +261,7 @@ class PostGISDataSource:
         name: str,
         type: str | None = None,
         max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
     ) -> list[Feature]:
         """
         Search for geographic features by name.
@@ -280,9 +280,11 @@ class PostGISDataSource:
             name: Location name to search for.
             type: Optional type hint for filtering results.
             max_results: Maximum number of results to return.
+            geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
+                "wkb" (hex-encoded) or "shapely".
 
         Returns:
-            List of matching GeoJSON Feature dicts in WGS84.
+            List of matching Feature dicts in WGS84.
         """
         sa = _require_sqlalchemy()
         cols = self._build_select_columns()
@@ -319,7 +321,7 @@ class PostGISDataSource:
                 features = self._search_ilike(conn, sa, cols, name, type_filter_values, internal_limit)
 
         features = merge_segments(features)
-        return features[:max_results]
+        return format_features(features[:max_results], geometry_format)
 
     def _type_filter_sql(self, values: list[str] | None) -> tuple[str, dict[str, Any]]:
         """Return a WHERE clause fragment and bind params for type filtering."""
@@ -432,7 +434,7 @@ class PostGISDataSource:
         # "sim" alias, rather than evaluating it separately for the WHERE
         # filter and the ORDER BY sort.
         sql = sa.text(f"""
-            SELECT id, name, type, geojson FROM (
+            SELECT id, name, type, geometry FROM (
                 SELECT {cols}, word_similarity(:query, {name_expr}) AS sim
                 FROM {self._table} WHERE TRUE{type_clause}
             ) AS scored
@@ -453,15 +455,16 @@ class PostGISDataSource:
             logger.exception("Fuzzy search failed for %r", name)
             return []
 
-    def get_by_id(self, feature_id: str) -> Feature | None:
+    def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
         Get a specific feature by its unique identifier.
 
         Args:
             feature_id: Value of the ``id`` column.
+            geometry_format: Format of the feature's geometry, as for ``search``.
 
         Returns:
-            The matching GeoJSON Feature dict, or ``None`` if not found.
+            The matching Feature dict, its geometry in ``geometry_format``, or ``None`` if not found.
         """
         sa = _require_sqlalchemy()
         cols = self._build_select_columns()
@@ -472,7 +475,7 @@ class PostGISDataSource:
             try:
                 result = conn.execute(sql, {"id": feature_id})
                 row = result.fetchone()
-                return self._row_to_feature(row) if row else None
+                return format_features([self._row_to_feature(row)], geometry_format)[0] if row else None
             except Exception:
                 logger.exception("get_by_id failed for %r", feature_id)
                 return None
@@ -502,37 +505,3 @@ class PostGISDataSource:
 
         normalized = {self._normalize_type(t) for t in raw_types if t}
         return sorted(t for t in normalized if t)
-
-
-# Geometry helpers
-
-
-def _bbox_from_geojson(geometry: dict[str, Any]) -> tuple[float, float, float, float] | None:
-    """Compute a bounding-box tuple from a GeoJSON geometry dict."""
-    try:
-        coords = _flatten_coords(geometry)
-        if not coords:
-            return None
-        xs = [c[0] for c in coords]
-        ys = [c[1] for c in coords]
-        return (min(xs), min(ys), max(xs), max(ys))
-    except Exception:
-        return None
-
-
-def _flatten_coords(geometry: dict[str, Any]) -> list[list[float]]:
-    """Recursively extract all coordinate pairs from a GeoJSON geometry."""
-    geom_type = geometry.get("type", "")
-    coords = geometry.get("coordinates")
-
-    if geom_type == "Point":
-        return [coords] if coords else []
-    if geom_type in ("MultiPoint", "LineString"):
-        return list(coords) if coords else []
-    if geom_type in ("MultiLineString", "Polygon"):
-        return [pt for ring in (coords or []) for pt in ring]
-    if geom_type in ("MultiPolygon",):
-        return [pt for poly in (coords or []) for ring in poly for pt in ring]
-    if geom_type == "GeometryCollection":
-        return [pt for g in geometry.get("geometries", []) for pt in _flatten_coords(g)]
-    return []
