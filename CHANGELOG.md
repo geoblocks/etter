@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0](https://github.com/geoblocks/etter/compare/v0.10.0...v0.11.0) (2026-12-11)
+
+
+### Features
+
+* count massifs and hills as mountains in the type hierarchy ([#426](https://github.com/geoblocks/etter/issues/426)) ([67d6d1f](https://github.com/geoblocks/etter/commit/67d6d1f2a56a9182202aece331528cd079ac2104))
+* **demo:** split app config and add deployment images ([#406](https://github.com/geoblocks/etter/issues/406)) ([09972e1](https://github.com/geoblocks/etter/commit/09972e1d081202859fce09ac5237f7f5d9d69ebb))
+* export the dataset type maps and type helpers from etter.datasources ([#428](https://github.com/geoblocks/etter/issues/428)) ([fc8f9aa](https://github.com/geoblocks/etter/commit/fc8f9aa1e62ae91a7053d409ae99b91db737bb07))
+* let datasources return geometries as WKB, WKT or shapely ([#423](https://github.com/geoblocks/etter/issues/423)) ([daf2e9a](https://github.com/geoblocks/etter/commit/daf2e9ab478905e4cc30fc9a9c4b499f13a6906d))
+
+
+### Bug Fixes
+
+* match accented names in PostGIS without the unaccent extension ([#424](https://github.com/geoblocks/etter/issues/424)) ([9296d91](https://github.com/geoblocks/etter/commit/9296d91c0b2d9c425dc1e4a2dfcc4f44cec60d9e))
+* rank PostGIS matches so the closest name comes first ([#425](https://github.com/geoblocks/etter/issues/425)) ([aa5b120](https://github.com/geoblocks/etter/commit/aa5b12043f027f913a4d7d21baac8bf08e44f8da))
+* return a place once and order fuzzy ties in the datasources ([#427](https://github.com/geoblocks/etter/issues/427)) ([2b96011](https://github.com/geoblocks/etter/commit/2b96011e50303acc09659b2df54912cb3585fae1))
+* type a missing OBJEKTART as unknown, not nan ([#420](https://github.com/geoblocks/etter/issues/420)) ([55ea339](https://github.com/geoblocks/etter/commit/55ea339decfc64c6645df216978f2690467bd963))
+
 ## [0.10.0](https://github.com/geoblocks/etter/compare/v0.9.0...v0.10.0) (2026-11-19)
 
 
