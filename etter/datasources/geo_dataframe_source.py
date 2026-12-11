@@ -1,12 +1,18 @@
 """Shared base for lazily-loaded, in-memory GeoDataFrame-backed geo datasources."""
 
+import logging
 from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
 
+from .location_types import get_hinted_types, mark_type_hint_ignored, merge_segments
+from .text import normalize_name
+
 if TYPE_CHECKING:
     import geopandas as gpd
+
+logger = logging.getLogger(__name__)
 
 
 _FILES_EXTRA_MODULES = ("geopandas", "rapidfuzz")
@@ -95,7 +101,8 @@ class GeoDataFrameSource:
     SwissBoundaries3DSource).
 
     Subclasses set ``self._gdf``, ``self._name_index``, ``self._token_index``, and
-    ``self._id_col`` in ``__init__``, and implement ``_load_data()`` and ``_row_to_feature()``.
+    ``self._id_col`` in ``__init__``, and implement ``_load_data()``, ``_row_to_feature()`` and
+    ``_row_type()``.
     """
 
     _gdf: "gpd.GeoDataFrame | None"
@@ -118,6 +125,63 @@ class GeoDataFrameSource:
 
     def _row_to_feature(self, idx: int) -> Feature:
         raise NotImplementedError
+
+    def _row_type(self, idx: int) -> str:
+        raise NotImplementedError
+
+    def _match_indices(self, name: str, type: str | None) -> tuple[list[int], bool]:
+        """
+        Return the rows matching *name* exactly, else fuzzily, filtered by the *type* hint,
+        and whether the hint was ignored (the features are then to be marked as such).
+
+        The type hint is expanded via the type hierarchy. When the name matches exactly and no
+        row has the hinted type, the rows of the hinted type whose name contains all its words
+        are returned ("Lac de Neuchâtel" for "Neuchâtel" as a lake). Without any, all the exact
+        rows are kept, as the name is more reliable than the guessed type ("Emmental" guessed as
+        a region is a valley). Fuzzy matches stay filtered: one of another type is likely
+        another place.
+        """
+        normalized = normalize_name(name)
+        indices = self._name_index.get(normalized, [])
+        exact = bool(indices)
+        if not exact:
+            indices = self._fuzzy_search(normalized)
+        if type is None:
+            return indices, False
+
+        hinted_types = get_hinted_types(type)
+        logger.debug("Filtering results by type hint %r → types: %s", type, hinted_types)
+        filtered = [idx for idx in indices if self._row_type(idx) in hinted_types]
+        if filtered or not exact:
+            return filtered, False
+        containing = [idx for idx in self._containing_search(normalized) if self._row_type(idx) in hinted_types]
+        if containing:
+            return containing, False
+        return indices, True
+
+    def _containing_search(self, normalized: str) -> list[int]:
+        """Return the rows whose name contains every word of *normalized*, shortest name first."""
+        keys = set.intersection(*(self._token_index.get(token, set()) for token in normalized.split()))
+        rows = (idx for key in sorted(keys, key=lambda k: (len(k), k)) for idx in self._name_index[key])
+        # A row can be indexed under several keys (IGN: with and without its article).
+        return list(dict.fromkeys(rows))
+
+    def _search_features(self, name: str, type: str | None, max_results: int, merge: bool) -> list[Feature]:
+        """
+        Build the features of the rows matching *name* and the *type* hint, at most *max_results*.
+
+        With *merge*, same-name segments are merged before the cut. The features returned
+        despite the type hint are marked.
+        """
+        # Filtered by type before building the (geometry-heavy) Feature for each row.
+        indices, hint_ignored = self._match_indices(name, type)
+        if merge:
+            features = merge_segments([self._row_to_feature(idx) for idx in indices])[:max_results]
+        else:
+            features = [self._row_to_feature(idx) for idx in indices[:max_results]]
+        if hint_ignored:
+            mark_type_hint_ignored(features)
+        return features
 
     def _fuzzy_search(self, normalized: str, threshold: float = 75.0) -> list[int]:
         return fuzzy_search_index(normalized, self._token_index, self._name_index, threshold)

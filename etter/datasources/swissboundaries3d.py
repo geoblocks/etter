@@ -15,7 +15,7 @@ from shapely import force_2d
 from shapely.geometry import mapping
 
 from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
-from .location_types import TypeMap, get_matching_types
+from .location_types import TypeMap
 from .text import normalize_name
 
 if TYPE_CHECKING:
@@ -199,6 +199,14 @@ class SwissBoundaries3DSource(GeoDataFrameSource):
                     return col
         return None
 
+    def _row_type(self, idx: int) -> str:
+        """Return a row's normalized type without building its full Feature (geometry, etc.)."""
+        assert self._gdf is not None
+        row = self._gdf.iloc[idx]
+        val = row.get(self._type_col) if self._type_col else None
+        raw_type = "unknown" if _is_missing(val) or not val else str(val)
+        return _objektart_to_type(raw_type)
+
     def _row_to_feature(self, idx: int) -> Feature:
         """Convert a GeoDataFrame row to a GeoJSON Feature dict with WGS84 geometry."""
         assert self._gdf is not None
@@ -206,9 +214,7 @@ class SwissBoundaries3DSource(GeoDataFrameSource):
 
         name = str(row[self._name_col])
 
-        val = row.get(self._type_col) if self._type_col else None
-        raw_type = "unknown" if _is_missing(val) or not val else str(val)
-        normalized_type = _objektart_to_type(raw_type)
+        normalized_type = self._row_type(idx)
 
         feature_id = str(row[self._id_col]) if self._id_col and row.get(self._id_col) else str(idx)
 
@@ -250,36 +256,18 @@ class SwissBoundaries3DSource(GeoDataFrameSource):
         Args:
             name: Location name to search for.
             type: Optional type hint to filter results. If provided, only features
-                  of this type are returned.
+                  of this type are returned, unless the name matches exactly and
+                  no feature has this type: then the features of this type whose
+                  name contains all its words are, else all the exact matches,
+                  marked ``type_hint_ignored``.
             max_results: Maximum number of results to return.
 
         Returns:
-            List of matching GeoJSON Feature dicts. If type is provided, only
-            features of that type are returned. Empty list if no matches found.
+            List of matching GeoJSON Feature dicts. Empty list if no matches found.
         """
         self._ensure_loaded()
 
-        normalized = normalize_name(name)
-        indices = self._name_index.get(normalized, [])
-
-        # If no exact match, try fuzzy matching
-        if not indices:
-            indices = self._fuzzy_search(normalized)
-
-        features = [self._row_to_feature(idx) for idx in indices]
-
-        # Filter by type if type hint provided.
-        # Expand via the type hierarchy so that category hints (e.g. "water") match
-        # all concrete types within that category ("lake", "river", "pond", ...).
-        if type is not None:
-            matching_types = get_matching_types(type)
-            if matching_types:
-                features = [f for f in features if f["properties"].get("type") in matching_types]
-            else:
-                # Unknown type hint, fall back to exact string match
-                features = [f for f in features if f["properties"].get("type") == type.lower()]
-
-        return features[:max_results]
+        return self._search_features(name, type, max_results, merge=False)
 
     def get_available_types(self) -> list[str]:
         """

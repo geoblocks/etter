@@ -112,6 +112,18 @@ def populated_table(db_engine):
             "type": "city",
             "geometry": Point(8.5417, 47.3769),
         },
+        {
+            "id": "feat-007",
+            "name": "Morat",
+            "type": "city",
+            "geometry": Point(7.1178, 46.9283),
+        },
+        {
+            "id": "feat-008",
+            "name": "Lac de Morat",
+            "type": "lake",
+            "geometry": Point(7.0833, 46.9333),
+        },
     ]
 
     gdf = gpd.GeoDataFrame(
@@ -200,6 +212,39 @@ def test_search_with_type_filter(source):
     """Type filter restricts results to matching types."""
     results = source.search("Geneva", type="city")
     assert all(r["properties"]["type"] == "city" for r in results)
+
+
+def test_search_type_hint_falls_back_on_exact_name(source):
+    """A type hint that matches none of the exact-name features is dropped, not applied."""
+    results = source.search("Geneva", type="lake")
+    assert [r["properties"]["type"] for r in results] == ["city"]
+    assert results[0]["properties"]["type_hint_ignored"] is True
+    assert "type_hint_ignored" not in source.search("Geneva", type="city")[0]["properties"]
+
+
+def test_search_type_hint_prefers_a_containing_name_of_the_type(source):
+    """A name of the hinted type containing the query beats the exact name of another type."""
+    results = source.search("Morat", type="lake")
+    assert [(r["properties"]["name"], r["properties"]["type"]) for r in results] == [("Lac de Morat", "lake")]
+    assert "type_hint_ignored" not in results[0]["properties"]
+
+
+def test_search_type_hint_kept_when_exact_query_fails(source, monkeypatch):
+    """A failed exact-name query is not read as "no feature of that type": no untyped retry."""
+    type_filters = []
+
+    def failed_search(*args):
+        type_filters.append(args[4])
+
+    monkeypatch.setattr(source, "_search_normalized", failed_search)
+    source.search("Geneva", type="lake")
+    assert type_filters == [["lake"]]
+
+
+def test_search_type_hint_stays_strict_on_fuzzy_name(fuzzy_source):
+    """A fuzzy-only match of another type is not returned: it is too likely another place."""
+    assert len(fuzzy_source.search("Venoje")) >= 1
+    assert fuzzy_source.search("Venoje", type="lake") == []
 
 
 def test_search_type_category_expansion(source):
