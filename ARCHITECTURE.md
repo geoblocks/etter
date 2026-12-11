@@ -132,7 +132,7 @@ Resolves location names to geometries.
     - Coordinate conversion (Lambert-93 → WGS84)
   - `PostGISDataSource`: Generic DB-backed datasource for any PostGIS table. Handles:
     - Accepts a SQLAlchemy `Engine` or a connection URL string (DB-agnostic)
-    - ILIKE-based case-insensitive search with `pg_trgm` fuzzy fallback
+    - Case- and accent-insensitive search: exact match, then `pg_trgm` fuzzy, then ILIKE substring, each returning the closest names first
     - CRS reprojection via `ST_Transform` when the stored CRS differs from WGS84
     - Optional `type_map` for normalizing raw DB type values to the etter hierarchy
     - No driver is bundled — the user provides it via the connection URL

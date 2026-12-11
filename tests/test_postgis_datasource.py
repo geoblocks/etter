@@ -518,3 +518,46 @@ def test_raw_type_map_unmapped_value(db_engine, raw_table):  # noqa: ARG001
     assert results
     # "Gipfel" is not in the map, returned unchanged
     assert results[0]["properties"]["type"] == "Gipfel"
+
+
+# The order of the matches: callers take the first.
+
+RANKING_TABLE_NAME = "public.test_ranking"
+
+
+@pytest.fixture(scope="module")
+def ranking_source(db_engine):
+    """A table whose closest name is never the first row stored."""
+    features = [
+        {"id": "k-001", "name": "Vieux Rhône", "type": "river", "geometry": Point(6.9, 46.3)},
+        {"id": "k-002", "name": "Le Rhône", "type": "river", "geometry": Point(7.3, 46.0)},
+        {"id": "k-003", "name": "GENEVE", "type": "city", "geometry": Point(6.14, 46.2)},
+        {"id": "k-004", "name": "Genève", "type": "city", "geometry": Point(6.14, 46.2)},
+        {"id": "k-005", "name": "Unterer Grindelwaldgletscher", "type": "glacier", "geometry": Point(8.07, 46.58)},
+        {"id": "k-006", "name": "Aletschgletscher", "type": "glacier", "geometry": Point(8.03, 46.44)},
+    ]
+    gpd.GeoDataFrame(features, crs="EPSG:4326").rename_geometry("geom").to_postgis(
+        "test_ranking", db_engine, schema="public", if_exists="replace", index=False
+    )
+    return PostGISDataSource(connection=db_engine, table=RANKING_TABLE_NAME)
+
+
+def _names(features):
+    return [f["properties"]["name"] for f in features]
+
+
+@pytest.mark.parametrize("query", ["Genève", "GENEVE", unicodedata.normalize("NFD", "Genève")])
+def test_search_exact_ranks_name_as_typed_first(ranking_source, query):
+    """Among the names equal once folded, the one written as the query comes first."""
+    assert _names(ranking_source.search(query))[0] == unicodedata.normalize("NFC", query)
+
+
+def test_search_fuzzy_ranks_closest_full_name_first(ranking_source):
+    """Names holding the query as a word tie on word similarity: the shorter name wins."""
+    assert _names(ranking_source.search("Rhône")) == ["Le Rhône", "Vieux Rhône"]
+
+
+def test_search_substring_ranks_shortest_name_first(ranking_source, monkeypatch):
+    """Among the names holding the query, the one with the least around it comes first."""
+    monkeypatch.setattr(ranking_source, "_search_fuzzy", lambda *_: [])
+    assert _names(ranking_source.search("gletscher")) == ["Aletschgletscher", "Unterer Grindelwaldgletscher"]
