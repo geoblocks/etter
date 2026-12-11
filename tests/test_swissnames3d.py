@@ -304,6 +304,12 @@ def test_fuzzy_search_with_type_filter(real_source):
         assert result["properties"]["type"] == "river", f"Expected type 'river', got {result['properties']['type']}"
 
 
+def test_real_search_returns_a_place_once(real_source):
+    """A school stored as three rows of the same id, name and geometry comes back once."""
+    results = real_source.search("École catholique du Valentin")
+    assert len(results) == 1
+
+
 def test_multiple_disconnected_segments(real_source):
     """Disconnected segments of a river are merged into one feature that keeps each part.
 

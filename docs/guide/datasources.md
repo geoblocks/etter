@@ -117,7 +117,10 @@ from etter.datasources.text import sql_folded_name
 folded = sql_folded_name("name")  # the name column
 print(f"CREATE INDEX ON public.swissnames3d (({folded}));")
 print(f"CREATE INDEX ON public.swissnames3d USING gin (({folded}) gin_trgm_ops);")
+print("ANALYZE public.swissnames3d;")
 ```
+
+`ANALYZE` gathers the statistics of the new indexes: until the table is analysed, the planner takes any folded name to match 0.5% of the rows.
 
 On the full SwissNames3D (442,000 names), the two indexes build in a second each and take 25 MB; a search then takes 2 to 16 ms instead of 0.1 to 1.7 s, 2 ms for a name that is not there.
 
