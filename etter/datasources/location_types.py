@@ -52,6 +52,8 @@ TYPE_HIERARCHY: dict[str, list[str]] = {
     "mountain": [
         "mountain",
         "peak",
+        "massif",
+        "hill",
     ],
     "natural": [
         "cave",
