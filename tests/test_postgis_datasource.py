@@ -34,6 +34,8 @@ import geopandas as gpd  # noqa: E402
 import pandas as pd  # noqa: E402
 from shapely.geometry import Point, Polygon  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
+from sqlalchemy.pool import NullPool  # noqa: E402
 from testcontainers.postgres import PostgresContainer  # noqa: E402
 
 from etter.datasources import PostGISDataSource  # noqa: E402
@@ -561,3 +563,57 @@ def test_search_substring_ranks_shortest_name_first(ranking_source, monkeypatch)
     """Among the names holding the query, the one with the least around it comes first."""
     monkeypatch.setattr(ranking_source, "_search_fuzzy", lambda *_: [])
     assert _names(ranking_source.search("gletscher")) == ["Aletschgletscher", "Unterer Grindelwaldgletscher"]
+
+
+# asearch
+
+
+@pytest.fixture
+def anyio_backend():
+    # SQLAlchemy's async engine runs on asyncio only.
+    return "asyncio"
+
+
+def _async_engine(postgis_container):
+    """Return an async engine on the test container: each test runs its own event loop, so no pool."""
+    url = postgis_container.get_connection_url().replace("+psycopg2", "+asyncpg", 1)
+    return create_async_engine(url, poolclass=NullPool)
+
+
+@pytest.fixture(scope="module")
+def async_source(postgis_container, populated_table):  # noqa: ARG001
+    """The fuzzy source's table and settings, on an async engine."""
+    return PostGISDataSource(connection=_async_engine(postgis_container), table=TABLE_NAME, fuzzy_threshold=0.5)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("query", "type"),
+    [("Lac Léman", None), ("lac leman", None), ("Venoje", None), ("Léman", None), ("Geneva", "city"), ("e", None)],
+    ids=["exact", "folded", "fuzzy", "substring", "type", "many"],
+)
+async def test_asearch_finds_what_search_finds(fuzzy_source, async_source, query, type):
+    """Each step finds the same features, in the same order, on an async engine."""
+    expected = fuzzy_source.search(query, type=type, max_results=3, geometry_format="wkt")
+    assert expected
+    assert await async_source.asearch(query, type=type, max_results=3, geometry_format="wkt") == expected
+
+
+@pytest.mark.anyio
+async def test_asearch_checks_the_table(postgis_container):
+    """On an async engine the first asearch checks the table, as __init__ does on a sync one."""
+    source = PostGISDataSource(connection=_async_engine(postgis_container), table="public.missing")
+    with pytest.raises(ValueError, match="public.missing"):
+        await source.asearch("Geneva")
+
+
+def test_search_on_an_async_engine_raises(async_source):
+    """The sync methods cannot run on an async engine."""
+    with pytest.raises(TypeError, match="asearch"):
+        async_source.search("Geneva")
+
+
+@pytest.mark.anyio
+async def test_asearch_on_a_sync_engine(source):
+    """On a sync engine asearch runs search in a thread."""
+    assert await source.asearch("Geneva") == source.search("Geneva")

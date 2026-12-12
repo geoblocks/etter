@@ -80,6 +80,7 @@ dev = [
     # PostGIS integration tests
     "testcontainers[postgres]>=4.14.2",
     "psycopg2-binary>=2.9",
+    "asyncpg>=0.32.0",  # PostGISDataSource.asearch on an AsyncEngine
     "geoalchemy2>=0.15",  # geopandas to_postgis() in test fixtures
     "etter[postgis,files]",
 ]

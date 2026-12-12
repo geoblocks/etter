@@ -4,6 +4,7 @@ Composite data source that aggregates results from multiple GeoDataSource instan
 Queries are forwarded to every registered source and results are merged in order.
 """
 
+import asyncio
 from typing import Protocol, runtime_checkable
 
 from geojson import Feature
@@ -22,11 +23,24 @@ class _Preloadable(Protocol):
     def preload(self) -> None: ...
 
 
+@runtime_checkable
+class _AsyncSearchable(Protocol):
+    async def asearch(self, name: str, **kwargs) -> list[Feature]: ...
+
+
+async def _asearch(source: GeoDataSource, name: str, **kwargs) -> list[Feature]:
+    """Search *source* without blocking the event loop: its asearch if it has one, else its search in a thread."""
+    if isinstance(source, _AsyncSearchable):
+        return await source.asearch(name, **kwargs)
+    return await asyncio.to_thread(source.search, name, **kwargs)
+
+
 class CompositeDataSource:
     """
     Fan-out datasource that delegates to an ordered list of GeoDataSource instances.
 
     ``search`` queries every registered source and merges results in order.
+    ``asearch`` does the same without blocking the event loop.
 
     ``get_by_id`` tries each source in order and returns the first hit.
 
@@ -81,6 +95,27 @@ class CompositeDataSource:
             merged.extend(source.search(name, type=type, max_results=max_results, **_format_arg(geometry_format)))
 
         return merged
+
+    async def asearch(
+        self,
+        name: str,
+        type: str | None = None,
+        max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
+    ) -> list[Feature]:
+        """
+        Async counterpart to :meth:`search`: the sources are searched at once, and merged in order.
+
+        A source's ``asearch`` is awaited when it has one (``PostGISDataSource``); otherwise its
+        ``search`` runs in a worker thread.
+        """
+        results = await asyncio.gather(
+            *(
+                _asearch(source, name, type=type, max_results=max_results, **_format_arg(geometry_format))
+                for source in self._sources
+            )
+        )
+        return [feature for features in results for feature in features]
 
     def get_by_id(self, feature_id: str, geometry_format: GeometryFormat = "geojson") -> Feature | None:
         """
