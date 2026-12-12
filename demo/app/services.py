@@ -32,10 +32,8 @@ def build_result_features(geo_query: GeoQuery, reference_features: list[dict[str
 
 
 async def run_geo_query(context: AppContext, query: str) -> QueryResponse:
-    geo_query = await asyncio.wait_for(
-        context.parser.aparse(query),
-        timeout=context.settings.llm_timeout_seconds,
-    )
+    async with asyncio.timeout(context.settings.llm_timeout_seconds):
+        geo_query = await context.parser.aparse(query)
     location_name = geo_query.reference_location.name
     features = await asyncio.to_thread(
         context.datasource.search,

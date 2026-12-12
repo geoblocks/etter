@@ -6,14 +6,13 @@ readme          = "README.md"
 license         = "BSD-3-Clause"
 license-files   = ["LICENSE"]
 authors         = [{ name = "etter contributors" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords        = ["gis", "nlp", "llm", "spatial", "natural-language", "location-parsing", "structured-output"]
 classifiers     = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -90,7 +89,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["F", "I", "E", "W", "UP", "C4", "ARG"]
