@@ -12,10 +12,11 @@ type names to lists of raw column values, the same format as
 in both directions: raw → normalized for output, normalized → raw for SQL
 type filters.
 
-The datasource is DB-agnostic: the caller provides either a SQLAlchemy
-Engine or a connection URL string.  No specific driver is bundled — the
+The datasource is DB-agnostic: the caller provides a SQLAlchemy Engine, an
+AsyncEngine or a connection URL string.  No specific driver is bundled — the
 user installs the driver they need (psycopg2, psycopg, asyncpg, …) and
-encodes it in the URL (e.g. ``postgresql+psycopg2://...``).
+encodes it in the URL (e.g. ``postgresql+psycopg2://...``).  On an AsyncEngine
+the datasource is searched with ``asearch``.
 
 Requires the optional ``[postgis]`` extras:
     pip install etter[postgis]
@@ -24,9 +25,11 @@ which pulls in ``sqlalchemy``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import unicodedata
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from geojson import Feature
@@ -45,6 +48,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
     from sqlalchemy.engine import Connection, Row
+    from sqlalchemy.ext.asyncio import AsyncEngine
 
 
 def _require_sqlalchemy() -> types.ModuleType:
@@ -87,9 +91,11 @@ class PostGISDataSource:
     reprojection.
 
     Args:
-        connection: A SQLAlchemy :class:`~sqlalchemy.engine.Engine` **or** a
-            connection URL string (e.g. ``"postgresql+psycopg2://user:pass@host/db"``).
-            When a string is provided the engine is created internally.
+        connection: A SQLAlchemy :class:`~sqlalchemy.engine.Engine`, a
+            :class:`~sqlalchemy.ext.asyncio.AsyncEngine`, **or** a connection URL string
+            (e.g. ``"postgresql+psycopg2://user:pass@host/db"``). When a string is provided
+            a sync engine is created internally. On an AsyncEngine the datasource is searched
+            with ``asearch`` only, and the table is checked on the first search rather than here.
         table: Fully-qualified table name, e.g. ``"public.swissnames3d"``.
         name_column: Column used for name-based search (default ``"name"``).
         type_column: Column used for type filtering.  Pass ``None`` to disable
@@ -154,7 +160,7 @@ class PostGISDataSource:
 
     def __init__(
         self,
-        connection: str | Engine,
+        connection: str | Engine | AsyncEngine,
         table: str,
         name_column: str = "name",
         type_column: str | None = "type",
@@ -165,25 +171,16 @@ class PostGISDataSource:
         fuzzy_threshold: float = 0.65,
     ) -> None:
         sa = _require_sqlalchemy()
+        from sqlalchemy.ext.asyncio import AsyncEngine  # noqa: PLC0415
 
+        self._engine: Engine | None = None
+        self._async_engine: AsyncEngine | None = None
         if isinstance(connection, str):
             self._engine = sa.create_engine(connection)
+        elif isinstance(connection, AsyncEngine):
+            self._async_engine = connection
         else:
             self._engine = connection
-
-        try:
-            with self._engine.connect() as conn:
-                conn.execute(sa.text(f"SELECT 1 FROM {table} LIMIT 1"))
-                version, encoding = conn.execute(
-                    sa.text("SELECT current_setting('server_version_num')::int, current_setting('server_encoding')")
-                ).one()
-        except Exception as exc:
-            raise ValueError(f"Failed to connect to database or access table {table!r}") from exc
-        # Names are folded with normalize(), which needs both.
-        if version < 130000 or encoding != "UTF8":
-            raise ValueError(
-                f"PostGISDataSource needs PostgreSQL 13 or later on a UTF8 database, not {version} {encoding}"
-            )
 
         self._table = table
         self._name_col = name_column
@@ -203,24 +200,38 @@ class PostGISDataSource:
             self._normalized_to_raw = {}
             self._raw_to_normalized = {}
 
+        # Set by the table check, None until then: in __init__ on a sync engine, on the first
+        # asearch on an async one.
         self._trgm_available: bool | None = None
+        if self._engine is not None:
+            with self._get_connection() as conn:
+                self._check_table(conn)
 
     def _get_connection(self) -> Connection:
-        """Return a SQLAlchemy connection from the engine."""
+        """Return a SQLAlchemy connection from the sync engine."""
+        if self._engine is None:
+            raise TypeError("This PostGISDataSource is built on an AsyncEngine: only asearch is available")
         return self._engine.connect()
 
-    def _check_trgm(self, conn: Connection) -> bool:
-        """Return True if pg_trgm extension is available in the database."""
-        if self._trgm_available is not None:
-            return self._trgm_available
+    def _check_table(self, conn: Connection) -> None:
+        """Check the table is readable and the server can fold names, and record whether pg_trgm is installed."""
         sa = _require_sqlalchemy()
         try:
-            result = conn.execute(sa.text("SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'"))
-            self._trgm_available = result.fetchone() is not None
-        except Exception:
-            logger.exception("Failed to check pg_trgm availability")
-            self._trgm_available = False
-        return self._trgm_available
+            conn.execute(sa.text(f"SELECT 1 FROM {self._table} LIMIT 1"))  # noqa: S608
+            version, encoding, trgm_available = conn.execute(
+                sa.text(
+                    "SELECT current_setting('server_version_num')::int, current_setting('server_encoding'),"
+                    " EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')"
+                )
+            ).one()
+        except Exception as exc:
+            raise ValueError(f"Failed to connect to database or access table {self._table!r}") from exc
+        # Names are folded with normalize(), which needs both.
+        if version < 130000 or encoding != "UTF8":
+            raise ValueError(
+                f"PostGISDataSource needs PostgreSQL 13 or later on a UTF8 database, not {version} {encoding}"
+            )
+        self._trgm_available = trgm_available
 
     def _normalize_type(self, raw_type: str | None) -> str | None:
         """Translate a raw DB type value to its normalized etter name.
@@ -284,6 +295,8 @@ class PostGISDataSource:
         multi-segment linestrings (rivers, roads) are merged before the
         ``max_results`` cap is applied.
 
+        On an AsyncEngine, use :meth:`asearch`: this method raises ``TypeError``.
+
         Args:
             name: Location name to search for.
             type: Optional type hint for filtering results.
@@ -294,6 +307,50 @@ class PostGISDataSource:
         Returns:
             List of matching Feature dicts in WGS84.
         """
+        args = self._step_args(name, type, max_results)
+        features: list[Feature] = []
+        for step in self._steps():
+            with self._get_connection() as conn:
+                features = step(conn, *args)
+            if features:
+                break
+        return format_features(merge_segments(features)[:max_results], geometry_format)
+
+    async def asearch(
+        self,
+        name: str,
+        type: str | None = None,
+        max_results: int = 10,
+        geometry_format: GeometryFormat = "geojson",
+    ) -> list[Feature]:
+        """
+        Async counterpart to :meth:`search`, with the same arguments and results.
+
+        On an AsyncEngine the queries run without blocking the event loop, and the first call
+        checks the table as ``__init__`` does on a sync engine. On a sync engine :meth:`search`
+        runs in a worker thread.
+        """
+        if self._async_engine is None:
+            return await asyncio.to_thread(self.search, name, type, max_results, geometry_format)
+        if self._trgm_available is None:
+            async with self._async_engine.connect() as conn:
+                await conn.run_sync(self._check_table)
+        args = self._step_args(name, type, max_results)
+        features: list[Feature] = []
+        for step in self._steps():
+            async with self._async_engine.connect() as conn:
+                # The steps are sync: run_sync gives them the async connection's sync face.
+                features = await conn.run_sync(step, *args)
+            if features:
+                break
+        return format_features(merge_segments(features)[:max_results], geometry_format)
+
+    def _steps(self) -> tuple[Callable[..., list[Feature]], ...]:
+        """Return the search steps in order: the first that finds features ends the search."""
+        return (self._search_normalized, self._search_fuzzy, self._search_ilike)
+
+    def _step_args(self, name: str, type: str | None, max_results: int) -> tuple[Any, ...]:
+        """Return the arguments of each search step, after the connection."""
         sa = _require_sqlalchemy()
         cols = self._build_select_columns()
 
@@ -316,20 +373,7 @@ class PostGISDataSource:
         # segments, producing incorrect / truncated geometries.
         # We cap the internal limit at 2000 to avoid unbounded queries.
         internal_limit = min(max(max_results * 20, 100), 2000)
-
-        with self._get_connection() as conn:
-            features = self._search_normalized(conn, sa, cols, name, type_filter_values, internal_limit)
-
-        if not features:
-            with self._get_connection() as conn:
-                features = self._search_fuzzy(conn, sa, cols, name, type_filter_values, internal_limit)
-
-        if not features:
-            with self._get_connection() as conn:
-                features = self._search_ilike(conn, sa, cols, name, type_filter_values, internal_limit)
-
-        features = merge_segments(features)
-        return format_features(features[:max_results], geometry_format)
+        return sa, cols, name, type_filter_values, internal_limit
 
     def _type_filter_sql(self, values: list[str] | None) -> tuple[str, dict[str, Any]]:
         """Return a WHERE clause fragment and bind params for type filtering."""
@@ -422,7 +466,7 @@ class PostGISDataSource:
         Ordered by the similarity of the query to the closest part of the name, then to the whole
         name: "Rhône" is a whole word of both "Le Rhône" and "Vieux Rhône", and closer to the first.
         """
-        if not self._check_trgm(conn):
+        if not self._trgm_available:
             logger.warning(
                 "pg_trgm extension not available. Fuzzy search disabled. Install it with: CREATE EXTENSION pg_trgm;"
             )

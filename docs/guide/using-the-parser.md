@@ -51,6 +51,8 @@ geo_query = await parser.aparse("north of Lausanne")
 
 `aparse` returns the same `GeoQuery` as `parse`; it differs only in that it awaits `ainvoke` on the underlying LLM. See [`aparse`](../api/etter.html#GeoFilterParser.aparse).
 
+To look the place up without blocking either, search a datasource with `asearch`: on a SQLAlchemy `AsyncEngine`, `PostGISDataSource` runs its queries asynchronously (see [PostGIS](./datasources#postgis)).
+
 ## Streaming
 
 For responsive UIs, use `parse_stream` to receive reasoning events in real time:
