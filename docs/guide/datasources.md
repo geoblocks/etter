@@ -53,7 +53,7 @@ Handles Lambert-93 (EPSG:2154) → WGS84 reprojection and French article strippi
 
 ## PostGIS
 
-A generic PostGIS datasource that works with any table. The connection is validated at construction time.
+A generic PostGIS datasource that works with any table. The connection is validated at construction time (on an async engine, at the first search).
 
 ```python
 from etter.datasources import PostGISDataSource
@@ -124,6 +124,21 @@ print("ANALYZE public.swissnames3d;")
 
 On the full SwissNames3D (442,000 names), the two indexes build in a second each and take 25 MB; a search then takes 2 to 16 ms instead of 0.1 to 1.7 s, 2 ms for a name that is not there.
 
+Inside an event loop (e.g. a FastAPI handler), build the datasource on a SQLAlchemy `AsyncEngine` and search it with `asearch`, so the queries do not block other requests, as [`aparse`](./using-the-parser#async-parsing) does for the LLM call:
+
+```python
+from sqlalchemy.ext.asyncio import create_async_engine
+
+source = PostGISDataSource(
+    connection=create_async_engine("postgresql+asyncpg://..."),
+    table="public.swissnames3d",
+    type_map=SWISSNAMES3D_TYPE_MAP,
+)
+results = await source.asearch("Lac Léman", type="lake")
+```
+
+`asearch` takes the same arguments and returns the same features as `search`. On an async engine the table is checked at the first `asearch`, and the sync methods (`search`, `get_by_id`, `get_available_types`) raise `TypeError`. On a sync engine, `asearch` runs `search` in a worker thread.
+
 See [`PostGISDataSource`](../api/etter.html#PostGISDataSource) for the full constructor reference.
 
 ## CompositeDataSource
@@ -145,6 +160,8 @@ source = CompositeDataSource(
 )
 results = source.search("Geneva", type="settlement")
 ```
+
+`asearch` searches the sources at once, without blocking the event loop: it awaits the `asearch` of a source that has one (`PostGISDataSource`) and runs the `search` of the others in a worker thread. The results are merged in the sources' order, as by `search`.
 
 ## Geometry Format
 

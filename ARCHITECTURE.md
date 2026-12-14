@@ -131,13 +131,13 @@ Resolves location names to geometries.
     - French article stripping for name normalization
     - Coordinate conversion (Lambert-93 → WGS84)
   - `PostGISDataSource`: Generic DB-backed datasource for any PostGIS table. Handles:
-    - Accepts a SQLAlchemy `Engine` or a connection URL string (DB-agnostic)
+    - Accepts a SQLAlchemy `Engine`, an `AsyncEngine` (searched with `asearch`) or a connection URL string (DB-agnostic)
     - Case- and accent-insensitive search: exact match, then `pg_trgm` fuzzy, then ILIKE substring, each returning the closest names first
     - CRS reprojection via `ST_Transform` when the stored CRS differs from WGS84
     - Optional `type_map` for normalizing raw DB type values to the etter hierarchy
     - No driver is bundled — the user provides it via the connection URL
       (e.g. `postgresql+psycopg2://...`)
-  - `CompositeDataSource`: Fan-out aggregator over multiple datasources
+  - `CompositeDataSource`: Fan-out aggregator over multiple datasources; its `asearch` searches them at once
 
 ### 3. Spatial Operations (Layer 3)
 

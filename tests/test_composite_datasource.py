@@ -49,6 +49,18 @@ class FormatStub(StubSource):
         return super().get_by_id(feature_id)
 
 
+class AsyncStub(StubSource):
+    """Stub source with an async search, which records the arguments it gets."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.calls: list[dict] = []
+
+    async def asearch(self, name: str, **kwargs) -> list[Feature]:
+        self.calls.append({"name": name, **kwargs})
+        return self._features[: kwargs["max_results"]]
+
+
 class PreloadableStub(StubSource):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -138,6 +150,33 @@ def test_search_passes_the_geometry_format():
     with pytest.raises(TypeError):
         composite.search("Rhône", geometry_format="wkb")  # StubSource takes no format
     assert stub.geometry_formats == ["geojson", "wkb"]
+
+
+# --- asearch ---
+
+
+@pytest.fixture
+def anyio_backend():
+    # asearch gathers the sources with asyncio, as LangChain's own async API does.
+    return "asyncio"
+
+
+@pytest.mark.anyio
+async def test_asearch_merges_async_and_sync_sources_in_order():
+    """A source's asearch is awaited, a source without one is searched in a thread; results keep the order."""
+    async_source = AsyncStub([make_feature("Bern", "city", "a1")])
+    composite = CompositeDataSource(StubSource([make_feature("Bern", "city", "b1")]), async_source)
+    results = await composite.asearch("Bern", type="city", max_results=5)
+    assert [f["id"] for f in results] == ["b1", "a1"]
+    assert async_source.calls == [{"name": "Bern", "type": "city", "max_results": 5}]
+
+
+@pytest.mark.anyio
+async def test_asearch_passes_the_geometry_format():
+    """As search does, asearch passes a format other than GeoJSON to every source."""
+    async_source = AsyncStub([make_feature("Rhône", "river", "a1")])
+    await CompositeDataSource(async_source).asearch("Rhône", geometry_format="wkb")
+    assert async_source.calls[0]["geometry_format"] == "wkb"
 
 
 # --- get_by_id ---
