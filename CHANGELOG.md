@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.12.0](https://github.com/geoblocks/etter/compare/v0.11.0...v0.12.0) (2026-12-14)
+
+
+### Features
+
+* search a PostGIS datasource on an async engine with asearch ([#429](https://github.com/geoblocks/etter/issues/429)) ([7d11120](https://github.com/geoblocks/etter/commit/7d11120fd97e6dd342729d1a75c9422267bff3ae))
+
+
+### Bug Fixes
+
+* leave a leading English article out of the location name ([#432](https://github.com/geoblocks/etter/issues/432)) ([bc2d073](https://github.com/geoblocks/etter/commit/bc2d073f0a570c5982adaaa379593490f0bb6aa9))
+
+
+### Documentation
+
+* link the live demo in the README ([#409](https://github.com/geoblocks/etter/issues/409)) ([ae52132](https://github.com/geoblocks/etter/commit/ae521326f0212eed86baadac55c3004a56554313))
+
 ## [0.11.0](https://github.com/geoblocks/etter/compare/v0.10.0...v0.11.0) (2026-12-11)
 
 
