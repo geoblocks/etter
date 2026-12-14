@@ -71,6 +71,10 @@ Location Name Extraction:
   * "the center of Lausanne" → name="Lausanne"
   * "the outskirts of Geneva" → name="Geneva"
   * "downtown Bern" → name="Bern"
+- Leave out an English article ("the", "a") that only precedes the name:
+  * "hikes near the Hornli" → name="Hornli"
+  * "along the Venoge" → name="Venoge"
+- Keep an article that is part of the name itself: "The Hague", "Le Rhône", "La Chaux-de-Fonds"
 - Do NOT normalize, translate, or create canonical forms - the geodata layer handles that
 - Preserve the language and spelling used in the query
 
