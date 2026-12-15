@@ -54,19 +54,6 @@ def test_containment_linestring_falls_back_to_buffer():
     assert result_shape.contains(Point(1.0, 0.0))
 
 
-def test_around_buffer():
-    """Test around relation produces a circular buffer from center."""
-    geom = {"type": "Point", "coordinates": [0, 0]}
-    relation = SpatialRelation(relation="around", category="buffer")
-    config = BufferConfig(distance_m=111320, buffer_from="center", inferred=False)
-
-    result = apply_spatial_relation(geom, relation, config)
-
-    assert result["type"] == "Polygon"
-    result_shape = shape(result)
-    assert result_shape.contains(Point(0, 0))
-
-
 def test_buffer_positive():
     """Test positive circular buffer."""
     geom = {"type": "Point", "coordinates": [0, 0]}  # Null island
@@ -302,7 +289,6 @@ def _default_buffer_config(relation: str) -> tuple[SpatialRelation, BufferConfig
         ("in_the_heart_of", -2_000),
         ("north_of", 15_000),
         # Fixed width whatever the reference: the relation's own default.
-        ("around", 1_000),
         ("along", 500),
         ("left_bank", 500),
         ("on_shores_of", 1_000),
@@ -338,7 +324,7 @@ def test_inferred_distance_by_area_bracket(side_deg: float, relation: str, expec
     assert buffer_config.distance_m == expected_m
 
 
-@pytest.mark.parametrize("relation", ["near", "north_of", "around"])
+@pytest.mark.parametrize("relation", ["near", "north_of", "along"])
 def test_inferred_distance_on_point_keeps_default(relation: str) -> None:
     """A point has no area to size from: the relation's default is kept, not the smallest bracket."""
     spatial_relation, buffer_config = _default_buffer_config(relation)

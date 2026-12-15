@@ -43,3 +43,17 @@ def test_timed_distance(parser, query, min_dist, max_dist):
     assert min_dist <= result.spatial_relation.explicit_distance <= max_dist
     assert min_dist <= result.buffer_config.distance_m <= max_dist
     assert result.buffer_config.inferred is False
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Restaurants around Zermatt",
+        "Hotels around Lausanne",
+    ],
+)
+def test_around_is_near(parser, query):
+    """Test that "around X" parses as near, its distance left to infer."""
+    result = parser.parse(query)
+    assert result.spatial_relation.relation == "near"
+    assert result.spatial_relation.explicit_distance is None
