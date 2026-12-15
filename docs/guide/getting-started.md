@@ -68,7 +68,7 @@ from etter import GeoFilterParser
 import os
 
 llm = init_chat_model(
-    model="gpt-4o", temperature=0, api_key=os.getenv("LLM_API_KEY")
+    model="gpt-6-luna", temperature=0, reasoning_effort="none", api_key=os.getenv("LLM_API_KEY")
 )
 
 parser = GeoFilterParser(llm=llm)

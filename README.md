@@ -90,7 +90,8 @@ To run the demos locally, set a valid model name, API key, and PostGIS connectio
 ```bash
 cat <<EOF > .env
 LLM_API_KEY="sk-..."
-LLM_MODEL="gpt-4o"
+LLM_MODEL="gpt-6-luna"
+LLM_REASONING_EFFORT="none"  # empty for gpt-4o and older
 ETTER_DB_URL="postgresql+psycopg2://user:pass@localhost:5432/geodata"
 EOF
 ```
@@ -126,8 +127,9 @@ import os
 
 # Initialize LLM
 llm = init_chat_model(
-    model=os.getenv("LLM_MODEL", "gpt-4o"),
+    model=os.getenv("LLM_MODEL", "gpt-6-luna"),
     temperature=0,
+    reasoning_effort="none",
     api_key=os.getenv("LLM_API_KEY")
 )
 
@@ -229,11 +231,11 @@ geo = finalize_geo_query(result.geo, config, query)
 
 ### Buffer/Proximity
 
-- `near`: Proximity with context-aware distance (default 5km, LLM infers based on activity, feature scale, and intent)
+- `near`: Proximity buffer (default 5km, sized to the reference area; a stated distance, travel time or strong phrasing, such as "10 min walk" or "next to", wins)
 - `on_shores_of`: 1km ring buffer (excludes water body)
 - `along`: 500m buffer for linear features
 - `left_bank`, `right_bank`: Buffer on one side of a linear feature (river, road) relative to its flow direction
-- `in_the_heart_of`: Erosion for central areas (default -500m, LLM infers based on area size)
+- `in_the_heart_of`: Erosion for central areas (default -500m, sized to the reference area)
 - `bordering`: 2km ring outside the reference boundary, for land-border adjacency queries (e.g. "cities bordering Germany")
 
 ### Clipping

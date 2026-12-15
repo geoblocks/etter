@@ -83,13 +83,16 @@ def main():
     if not LLM_API_KEY:
         console.print("[bold red]Error:[/bold red] LLM_API_KEY environment variable not set")
         return
-    LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o")
+    LLM_MODEL = os.getenv("LLM_MODEL", "gpt-6-luna")
+    # Set it empty for gpt-4o and older, which reject reasoning_effort.
+    LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "none")
 
     with console.status("[bold blue]Initializing etter...[/bold blue]"):
         try:
             llm = init_chat_model(
                 model=LLM_MODEL,
                 temperature=0,
+                **({"reasoning_effort": LLM_REASONING_EFFORT} if LLM_REASONING_EFFORT else {}),
                 api_key=LLM_API_KEY,
             )
         except Exception as e:

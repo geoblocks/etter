@@ -1,54 +1,50 @@
 """
-Tests for context-aware distance inference by LLM.
+Tests for buffer distances in parsed queries.
 
-These tests verify that the LLM intelligently infers appropriate buffer distances
-based on feature scale context, query intent signals, and erosion context.
-
-These tests require an LLM with the updated context-aware prompt.
+With no distance in the query, the parser keeps the relation's default and marks it
+inferred: apply_spatial_relation then sizes it to the reference geometry
+(tests/test_spatial.py). An explicit distance, stated or implied by strong phrasing, is
+kept as is.
 """
 
 import pytest
 
 
 @pytest.mark.parametrize(
-    "query,min_dist,max_dist",
+    "query,relation",
     [
-        # Small feature (~1km)
-        ("Near Zurich main railway station", 500, 2000),
-        # Medium feature (~5km)
-        ("Near Lausanne", 3000, 7000),
-        # Large feature (~10-15km)
-        ("Near the Valais canton", 8000, 20000),
-        # Intent: tight proximity
-        ("Next to Zurich main station", 300, 2000),
-        # Intent: wide area
-        ("In the region of Lausanne", 8000, 20000),
-        # Combined: small feature + close intent
-        ("Close to Zurich train station", 300, 2000),
-        # Combined: large feature + wide intent
-        ("In the area of the Matterhorn", 10000, 25000),
+        ("Near Zurich main railway station", "near"),
+        ("Near Lausanne", "near"),
+        ("Near the Valais canton", "near"),
+        ("In the heart of Lausanne old town", "in_the_heart_of"),
+        ("In the heart of Zurich", "in_the_heart_of"),
+        ("In the heart of Valais", "in_the_heart_of"),
     ],
 )
-def test_near_buffer_inferred(parser, query, min_dist, max_dist):
-    """Test that near/buffer distances are inferred correctly from context."""
+def test_distance_left_to_infer(parser, query, relation):
+    """Test that a query without a distance leaves it inferred, to be sized from the geometry."""
     result = parser.parse(query)
-    assert result.spatial_relation.relation == "near"
-    assert min_dist <= result.buffer_config.distance_m <= max_dist
+    assert result.spatial_relation.relation == relation
+    assert result.spatial_relation.explicit_distance is None
+    assert result.buffer_config.inferred
 
 
 @pytest.mark.parametrize(
     "query,min_dist,max_dist",
     [
-        ("In the heart of Lausanne old town", -800, -300),  # small area: ~-500m
-        ("In the heart of Zurich", -1500, -700),  # medium area: ~-1000m
-        ("In the heart of Valais", -3000, -1500),  # large area: ~-2000m
+        ("Next to Zurich main station", 1000, 2000),
+        ("Close to Zurich train station", 1000, 2000),
+        ("In the area of the Matterhorn", 10000, 25000),
     ],
 )
-def test_in_the_heart_of_erosion(parser, query, min_dist, max_dist):
-    """Test that in_the_heart_of erosion distances are inferred from area size."""
+def test_strong_phrasing_sets_distance(parser, query, min_dist, max_dist):
+    """Test that "close to", "next to" and "in the area of" set an explicit distance."""
     result = parser.parse(query)
-    assert result.spatial_relation.relation == "in_the_heart_of"
-    assert min_dist <= result.buffer_config.distance_m <= max_dist
+    # Both buffer from the center: with an explicit distance they give the same area.
+    assert result.spatial_relation.relation in ("near", "around")
+    assert result.spatial_relation.explicit_distance is not None
+    assert min_dist <= result.spatial_relation.explicit_distance <= max_dist
+    assert result.buffer_config.distance_m == result.spatial_relation.explicit_distance
 
 
 @pytest.mark.parametrize(

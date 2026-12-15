@@ -46,6 +46,7 @@ def build_context(settings: Settings) -> AppContext:
         llm = init_chat_model(
             model=settings.llm_model,
             temperature=0,
+            **({"reasoning_effort": settings.llm_reasoning_effort} if settings.llm_reasoning_effort else {}),
             api_key=settings.llm_api_key.get_secret_value(),
             max_tokens=settings.llm_max_tokens,
             timeout=settings.llm_timeout_seconds,

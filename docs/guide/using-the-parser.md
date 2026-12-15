@@ -7,10 +7,11 @@ This page covers the ways to call [`GeoFilterParser`](../api/etter.html#GeoFilte
 `GeoFilterParser` accepts any LangChain chat model that supports tool calling: it requests structured output with `with_structured_output(GeoQuery, method="function_calling")`. Two settings are worth passing when you create the model:
 
 ```python
-llm = init_chat_model(model="gpt-4o", temperature=0, max_retries=3)
+llm = init_chat_model(model="gpt-6-luna", temperature=0, reasoning_effort="none", max_retries=3)
 ```
 
 - `temperature=0` makes the same query parse the same way each time.
+- `reasoning_effort="none"`: a reasoning model (GPT-5 and later) accepts `temperature` only with reasoning off. Leave it out for an older model such as `gpt-4o`, which rejects it.
 - `max_retries` retries transient provider failures (timeouts, rate limits) before etter sees them; a call that still fails is raised as [`LLMInvocationError`](./error-handling#llminvocationerror).
 
 ## Confidence and Strict Mode

@@ -96,7 +96,7 @@ This app is not built by the production demo workflow. The production images are
 | Variable            | Default                 | Description                                     |
 | ------------------- | ----------------------- | ----------------------------------------------- |
 | `LLM_API_KEY`       | -                       | Required. Passed to LangChain.                  |
-| `LLM_MODEL`         | `gpt-4o`                | The model to use with LangChain.                |
+| `LLM_MODEL`         | `gpt-6-luna`            | The model to use with LangChain.                |
 | `ETTER_DB_URL`      | -                       | Required. SQLAlchemy PostGIS connection URL.    |
 | `PORT`              | `3002`                  | Port for the Node (TS) server.                  |
 | `PYTHON_API_URL`    | `http://127.0.0.1:8000` | URL of the Python backend, read by `server.ts`. |

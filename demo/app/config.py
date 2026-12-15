@@ -11,7 +11,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     llm_api_key: SecretStr
-    llm_model: str = "gpt-4o"
+    llm_model: str = "gpt-6-luna"
+    # Sent only when set: gpt-4o and older reject it.
+    llm_reasoning_effort: str = "none"
     llm_max_tokens: int = 600
     llm_timeout_seconds: float = 60.0
     llm_requests_per_second: float = 0.5

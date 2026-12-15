@@ -315,6 +315,29 @@ def test_inferred_distance_on_polygon(relation: str, expected_m: int) -> None:
     assert buffer_config.distance_m == expected_m
 
 
+def _square(side_deg: float) -> dict:
+    """A square of the given side in degrees, at 46.5°N."""
+    x, y = 7.0, 46.5
+    return mapping(Polygon([(x, y), (x + side_deg, y), (x + side_deg, y + side_deg), (x, y + side_deg)]))
+
+
+@pytest.mark.parametrize(
+    ("side_deg", "relation", "expected_m"),
+    [
+        (0.005, "near", 500),  # about 0.2 km²
+        (0.005, "in_the_heart_of", -200),
+        (0.03, "near", 1_500),  # about 8 km²
+        (0.03, "in_the_heart_of", -500),
+        (0.15, "near", 5_000),  # about 190 km²
+        (0.15, "in_the_heart_of", -1_000),
+    ],
+)
+def test_inferred_distance_by_area_bracket(side_deg: float, relation: str, expected_m: int) -> None:
+    spatial_relation, buffer_config = _default_buffer_config(relation)
+    apply_spatial_relation(_square(side_deg), spatial_relation, buffer_config)
+    assert buffer_config.distance_m == expected_m
+
+
 @pytest.mark.parametrize("relation", ["near", "north_of", "around"])
 def test_inferred_distance_on_point_keeps_default(relation: str) -> None:
     """A point has no area to size from: the relation's default is kept, not the smallest bracket."""
