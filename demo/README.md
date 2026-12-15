@@ -98,7 +98,8 @@ Runtime:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `LLM_API_KEY` | required | Provider API key. |
-| `LLM_MODEL` | `gpt-4o` | Model passed to `init_chat_model`. |
+| `LLM_MODEL` | `gpt-6-luna` | Model passed to `init_chat_model`. |
+| `LLM_REASONING_EFFORT` | `none` | `reasoning_effort` passed to `init_chat_model`; empty to leave it out, as models before GPT-5 reject it. |
 | `LLM_MAX_TOKENS` | `600` | Maximum response tokens. |
 | `LLM_TIMEOUT_SECONDS` | `60` | LLM request timeout. |
 | `LLM_REQUESTS_PER_SECOND` | `0.5` | Per-process LLM rate limit. |

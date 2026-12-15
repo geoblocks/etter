@@ -16,6 +16,13 @@ def parser():
     if not os.getenv("LLM_API_KEY"):
         pytest.skip("LLM_API_KEY not set")
     set_llm_cache(InMemoryCache())
-    LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o")
-    llm = init_chat_model(model=LLM_MODEL, temperature=0, api_key=os.getenv("LLM_API_KEY"))
+    LLM_MODEL = os.getenv("LLM_MODEL", "gpt-6-luna")
+    # A reasoning model takes temperature only with reasoning off; set it empty for gpt-4o and older, which reject it.
+    effort = os.getenv("LLM_REASONING_EFFORT", "none")
+    llm = init_chat_model(
+        model=LLM_MODEL,
+        temperature=0,
+        **({"reasoning_effort": effort} if effort else {}),
+        api_key=os.getenv("LLM_API_KEY"),
+    )
     return GeoFilterParser(llm=llm)

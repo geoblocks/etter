@@ -34,10 +34,14 @@ def test_distance_left_to_infer(parser, query, relation):
     [
         ("Next to Zurich main station", 1000, 2000),
         ("Close to Zurich train station", 1000, 2000),
-        ("In the area of the Matterhorn", 10000, 25000),
+        pytest.param(
+            "In the area of the Matterhorn",
+            10000,
+            25000,
+            marks=pytest.mark.xfail(reason="gpt-6-luna sets the buffer to 10 km but leaves explicit_distance unset"),
+        ),
     ],
 )
-@pytest.mark.xfail(reason="model-dependent: gpt-5.4-mini leaves explicit_distance unset for strong phrasing")
 def test_strong_phrasing_sets_distance(parser, query, min_dist, max_dist):
     """Test that "close to", "next to" and "in the area of" set an explicit distance."""
     result = parser.parse(query)

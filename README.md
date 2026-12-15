@@ -90,7 +90,8 @@ To run the demos locally, set a valid model name, API key, and PostGIS connectio
 ```bash
 cat <<EOF > .env
 LLM_API_KEY="sk-..."
-LLM_MODEL="gpt-4o"
+LLM_MODEL="gpt-6-luna"
+LLM_REASONING_EFFORT="none"  # empty for gpt-4o and older
 ETTER_DB_URL="postgresql+psycopg2://user:pass@localhost:5432/geodata"
 EOF
 ```
@@ -126,8 +127,9 @@ import os
 
 # Initialize LLM
 llm = init_chat_model(
-    model=os.getenv("LLM_MODEL", "gpt-4o"),
+    model=os.getenv("LLM_MODEL", "gpt-6-luna"),
     temperature=0,
+    reasoning_effort="none",
     api_key=os.getenv("LLM_API_KEY")
 )
 

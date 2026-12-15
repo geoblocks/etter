@@ -30,7 +30,7 @@ class GeoFilterParser:
     Examples:
         Basic usage:
         >>> from langchain.chat_models import init_chat_model
-        >>> llm = init_chat_model(model="gpt-4o", api_key="sk-...")
+        >>> llm = init_chat_model(model="gpt-6-luna", api_key="sk-...")
         >>> parser = GeoFilterParser(llm=llm)
         >>> result = parser.parse("restaurants in Lausanne")
         >>> print(result.reference_location.name)
@@ -70,7 +70,7 @@ class GeoFilterParser:
         Example:
             >>> from langchain.chat_models import init_chat_model
             >>> from etter.datasources.swissnames3d import SwissNames3DSource
-            >>> llm = init_chat_model(model="gpt-4o", temperature=0)
+            >>> llm = init_chat_model(model="gpt-6-luna", temperature=0, reasoning_effort="none")
             >>> datasource = SwissNames3DSource("data/")
             >>> parser = GeoFilterParser(llm=llm, datasource=datasource)
         """
