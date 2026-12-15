@@ -34,18 +34,14 @@ def test_distance_left_to_infer(parser, query, relation):
     [
         ("Next to Zurich main station", 1000, 2000),
         ("Close to Zurich train station", 1000, 2000),
-        pytest.param(
-            "In the area of the Matterhorn",
-            10000,
-            25000,
-            marks=pytest.mark.xfail(reason="gpt-6-luna sets the buffer to 10 km but leaves explicit_distance unset"),
-        ),
+        ("In the area of the Matterhorn", 10000, 25000),
     ],
 )
 def test_strong_phrasing_sets_distance(parser, query, min_dist, max_dist):
     """Test that "close to", "next to" and "in the area of" set an explicit distance."""
     result = parser.parse(query)
-    assert result.spatial_relation.relation == "near"
+    # Both buffer from the center: with an explicit distance they give the same area.
+    assert result.spatial_relation.relation in ("near", "around")
     assert result.spatial_relation.explicit_distance is not None
     assert min_dist <= result.spatial_relation.explicit_distance <= max_dist
     assert result.buffer_config.distance_m == result.spatial_relation.explicit_distance

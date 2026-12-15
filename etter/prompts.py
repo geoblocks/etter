@@ -103,6 +103,7 @@ Context-Aware Distance Inference:
 - Set explicit_distance only when the query text gives a clear signal:
   * Travel mode/time: "30 min walk" → 2500m, "biking distance" → 5000m, "10 min drive" → 5000m+
   * Strong phrasing: "close to/next to" → 1-2km; "in the area of" → 10km+
+  * A distance set from such a signal goes in explicit_distance, not only in buffer_config
 - Leave explicit_distance null when no textual signal is present — the system will infer a default from the geometry.
 
 Confidence Scoring:
