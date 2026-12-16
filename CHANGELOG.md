@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/geoblocks/etter/compare/v0.12.0...v0.12.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* default to gpt-6-luna and update the distance tests ([#436](https://github.com/geoblocks/etter/issues/436)) ([e262fe0](https://github.com/geoblocks/etter/commit/e262fe0d66d6a86d4b353bb92dafaeaa146c2b3e))
+
 ## [0.12.0](https://github.com/geoblocks/etter/compare/v0.11.0...v0.12.0) (2026-12-14)
 
 
