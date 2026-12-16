@@ -15,7 +15,7 @@ from shapely import force_2d
 
 from ..models import GeometryFormat
 from .geo_dataframe_source import GeoDataFrameSource, _is_missing, _require_files_extra, to_serializable
-from .location_types import TypeMap, format_features, get_matching_types, make_feature, merge_segments
+from .location_types import TypeMap, make_feature
 from .text import normalize_name
 
 if TYPE_CHECKING:
@@ -331,40 +331,20 @@ class SwissNames3DSource(GeoDataFrameSource):
         Args:
             name: Location name to search for.
             type: Optional type hint to filter results. If provided, only features
-                  of this type are returned.
+                  of this type are returned, unless the name matches exactly and
+                  no feature has this type: then the features of this type whose
+                  name contains all its words are, else all the exact matches,
+                  marked ``type_hint_ignored``.
             max_results: Maximum number of results to return.
             geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
                 "wkb" (hex-encoded) or "shapely".
 
         Returns:
-            List of matching Feature dicts, their geometry in ``geometry_format``. If type is provided, only
-            features of that type are returned. Empty list if no matches found.
+            List of matching Feature dicts, their geometry in ``geometry_format``. Empty list if no matches found.
         """
         self._ensure_loaded()
 
-        normalized = normalize_name(name)
-        indices = self._name_index.get(normalized, [])
-
-        # If no exact match, try fuzzy matching
-        if not indices:
-            indices = self._fuzzy_search(normalized)
-
-        # Filter by type if type hint provided, before building the (geometry-heavy) Feature
-        # for each row — so rows dropped by the filter skip that work entirely.
-        # Expand via the type hierarchy so that category hints (e.g. "water") match
-        # all concrete types within that category ("lake", "river", "pond", ...).
-        if type is not None:
-            matching_types = get_matching_types(type)
-            if matching_types:
-                indices = [idx for idx in indices if self._row_type(idx) in matching_types]
-            else:
-                # Unknown type hint, fall back to exact string match
-                indices = [idx for idx in indices if self._row_type(idx) == type.lower()]
-
-        features = [self._row_to_feature(idx) for idx in indices]
-
-        features = merge_segments(features)
-        return format_features(features[:max_results], geometry_format)
+        return self._search_features(name, type, max_results, geometry_format, merge=True)
 
     def get_available_types(self) -> list[str]:
         """

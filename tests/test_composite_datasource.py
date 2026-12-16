@@ -8,12 +8,16 @@ from geojson import Feature, Point
 from etter.datasources.composite import CompositeDataSource
 
 
-def make_feature(name: str, type: str, fid: str) -> Feature:
-    return Feature(
+def make_feature(name: str, type: str | None, fid: str, hint_ignored: bool = False) -> Feature:
+    """Build a feature; *hint_ignored* marks it as a source's exact-name fallback."""
+    feature = Feature(
         id=fid,
         geometry=Point((6.0, 46.0)),
         properties={"name": name, "type": type, "confidence": 1.0},
     )
+    if hint_ignored:
+        feature["properties"]["type_hint_ignored"] = True
+    return feature
 
 
 class StubSource:
@@ -89,6 +93,54 @@ def test_search_merges_results_from_all_sources():
     assert len(results) == 2
     assert results[0]["id"] == "a1"
     assert results[1]["id"] == "b1"
+
+
+@pytest.mark.parametrize(
+    ("name", "type", "typed_name"),
+    [
+        ("Bern", "canton", "Bern"),
+        ("Neuchâtel", "lake", "Lac de Neuchâtel"),
+        ("Rhône", "river", "le Rhône"),
+    ],
+)
+def test_search_type_hint_drops_other_sources_fallback(name, type, typed_name):
+    """A source that ignored the type hint adds nothing when another has a name of the type containing the query."""
+    typed = make_feature(typed_name, type, "a1")
+    fallback = make_feature(name, "city", "b1", hint_ignored=True)
+    composite = CompositeDataSource(StubSource([typed]), StubSource([fallback]))
+    assert composite.search(name, type=type) == [typed]
+
+
+def test_search_type_hint_keeps_fallback_beside_a_fuzzy_match():
+    """A fuzzy match of the hinted type is likely another place: the exact name of another type stays."""
+    region = make_feature("Emmental-Oberaargau", "region", "a1")
+    valley = make_feature("Emmental", "valley", "b1", hint_ignored=True)
+    composite = CompositeDataSource(StubSource([region]), StubSource([valley]))
+    assert composite.search("Emmental", type="region") == [region, valley]
+
+
+@pytest.mark.parametrize("other_type", [None, "See", "city"])
+def test_search_type_hint_keeps_unmarked_features(other_type):
+    """A source that does not filter by type (no types, raw types, a ranking hint) keeps its features."""
+    lake = make_feature("Thunersee", "lake", "a1")
+    other = make_feature("Thunersee", other_type, "b1")
+    composite = CompositeDataSource(StubSource([lake]), StubSource([other]))
+    assert composite.search("Thunersee", type="lake") == [lake, other]
+
+
+def test_search_type_hint_takes_features_without_properties():
+    """A custom source may return a feature whose properties are missing."""
+    bare = Feature(id="a1", geometry=Point((6.0, 46.0)))
+    bare["properties"] = None
+    assert CompositeDataSource(StubSource([bare])).search("Bern", type="canton") == [bare]
+
+
+def test_search_type_hint_keeps_fallback_when_no_source_matched_it():
+    """When no source has the hinted type, the exact-name fallbacks of every source are kept."""
+    a = make_feature("Emmental", "valley", "a1", hint_ignored=True)
+    b = make_feature("Emmental", "area", "b1", hint_ignored=True)
+    composite = CompositeDataSource(StubSource([a]), StubSource([b]))
+    assert composite.search("Emmental", type="region") == [a, b]
 
 
 def test_search_max_results_applied_per_source():
@@ -177,6 +229,15 @@ async def test_asearch_passes_the_geometry_format():
     async_source = AsyncStub([make_feature("Rhône", "river", "a1")])
     await CompositeDataSource(async_source).asearch("Rhône", geometry_format="wkb")
     assert async_source.calls[0]["geometry_format"] == "wkb"
+
+
+@pytest.mark.anyio
+async def test_asearch_type_hint_drops_other_sources_fallback():
+    """As search does, asearch drops a source's exact-name fallback when another has a name of the hinted type."""
+    typed = make_feature("Lac de Neuchâtel", "lake", "a1")
+    fallback = make_feature("Neuchâtel", "city", "b1", hint_ignored=True)
+    composite = CompositeDataSource(AsyncStub([typed]), StubSource([fallback]))
+    assert await composite.asearch("Neuchâtel", type="lake") == [typed]
 
 
 # --- get_by_id ---
