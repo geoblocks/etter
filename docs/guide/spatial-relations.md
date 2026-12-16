@@ -16,7 +16,6 @@ etter supports 21 built-in spatial relations across four categories.
 
 | Relation | Behavior | Default distance |
 |----------|----------|-----------------|
-| `around` | Circular buffer from centroid | 1 km |
 | `near` | Circular buffer from centroid | 5 km |
 | `along` | Linear buffer along a feature | 500 m |
 | `left_bank` | Left bank of a linear feature (relative to flow direction) | 500 m |
@@ -78,7 +77,7 @@ At geometry time, `apply_spatial_relation()` replaces an inferred default for `n
 
 This means the same relation (e.g. `near`) produces a smaller buffer around a village than around a canton, when the query doesn't state a distance explicitly.
 
-The other buffer relations (`around`, `along`, `left_bank`, `right_bank`, `on_shores_of`, `bordering`) describe a fixed width, so they keep their default: the shore of a large lake is still a 1 km ring. A point or line reference (a peak, a river) has no area to size from, so it keeps the relation's default too: `near` a peak stays 5 km.
+The other buffer relations (`along`, `left_bank`, `right_bank`, `on_shores_of`, `bordering`) describe a fixed width, so they keep their default: the shore of a large lake is still a 1 km ring. A point or line reference (a peak, a river) has no area to size from, so it keeps the relation's default too: `near` a peak stays 5 km.
 
 ## Registering Custom Relations
 
