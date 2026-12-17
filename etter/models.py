@@ -2,7 +2,7 @@
 Pydantic models for structured geographic query representation.
 """
 
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Literal, Self, TypeAlias
 
 from geojson import Feature
 from pydantic import BaseModel, Field, model_validator
@@ -90,7 +90,7 @@ class BufferConfig(BaseModel):
     )
 
     @model_validator(mode="after")
-    def validate_ring_only(self) -> "BufferConfig":
+    def validate_ring_only(self) -> Self:
         """Validate that ring_only is only used with boundary buffers."""
         if self.ring_only and self.buffer_from == "center":
             raise ValueError("ring_only=True requires buffer_from='boundary' (cannot create ring from center point)")
@@ -150,7 +150,7 @@ class GeoQuery(BaseModel):
     )
 
     @model_validator(mode="after")
-    def validate_buffer_config_consistency(self) -> "GeoQuery":
+    def validate_buffer_config_consistency(self) -> Self:
         """Validate buffer_config consistency with relation category."""
         # Buffer and directional relations must have buffer_config. Skipped when there is no
         # reference location: the query is rejected with NoReferenceLocationError downstream,
