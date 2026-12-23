@@ -114,6 +114,7 @@ Resolves location names to geometries.
 - **Type System**: Each datasource declares its own list of available types via `get_available_types()`
   - Types are organized in a semantic hierarchy (water, landforms, settlement, etc.)
   - Supports fuzzy matching: query `type="water"` matches lake, river, pond, spring, etc.
+  - The type is a hint: when the name matches exactly and no feature of that name has the type, the features of the type whose name contains it are returned ("Lac de Neuchâtel" for "Neuchâtel" as a lake), else the exact matches, marked `type_hint_ignored` in their properties
   - See `location_types.py` for the standard type hierarchy
 - **Implementations**:
   - `SwissNames3DSource`: Wraps swisstopo data (Shapefile/GDB). Handles:

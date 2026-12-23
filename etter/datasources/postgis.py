@@ -36,7 +36,14 @@ from geojson import Feature
 
 from ..geometry_format import parse_geometry
 from ..models import GeometryFormat
-from .location_types import TypeMap, format_features, get_matching_types, make_feature, merge_segments
+from .location_types import (
+    TypeMap,
+    format_features,
+    get_hinted_types,
+    make_feature,
+    mark_type_hint_ignored,
+    merge_segments,
+)
 from .text import normalize_name, sql_folded_name
 
 logger = logging.getLogger(__name__)
@@ -285,7 +292,9 @@ class PostGISDataSource:
 
         Uses a three-step cascade, stopping as soon as any step returns results:
 
-        1. **Normalized exact match**
+        1. **Normalized exact match**. When no feature of that name has the hinted
+           type: the features of the hinted type whose name contains all its words,
+           else the exact match without the type filter
         2. **pg_trgm fuzzy** (pg_trgm extension required)
         3. **ILIKE substring**
 
@@ -299,7 +308,8 @@ class PostGISDataSource:
 
         Args:
             name: Location name to search for.
-            type: Optional type hint for filtering results.
+            type: Optional type hint for filtering results. Features returned by
+                  step 1 without the type filter are marked ``type_hint_ignored``.
             max_results: Maximum number of results to return.
             geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
                 "wkb" (hex-encoded) or "shapely".
@@ -347,7 +357,7 @@ class PostGISDataSource:
 
     def _steps(self) -> tuple[Callable[..., list[Feature]], ...]:
         """Return the search steps in order: the first that finds features ends the search."""
-        return (self._search_normalized, self._search_fuzzy, self._search_ilike)
+        return (self._search_exact, self._search_fuzzy, self._search_ilike)
 
     def _step_args(self, name: str, type: str | None, max_results: int) -> tuple[Any, ...]:
         """Return the arguments of each search step, after the connection."""
@@ -357,8 +367,7 @@ class PostGISDataSource:
         # Resolve type filter to the raw DB values to use in the SQL WHERE clause.
         type_filter_values: list[str] | None = None
         if type is not None and self._type_col is not None:
-            matching_types = get_matching_types(type)
-            concrete_types = matching_types if matching_types else [type.lower()]
+            concrete_types = get_hinted_types(type)
             if self._normalized_to_raw:
                 raw_values: list[str] = []
                 for t in concrete_types:
@@ -384,7 +393,7 @@ class PostGISDataSource:
         params = {f"type_{i}": v for i, v in enumerate(values)}
         return clause, params
 
-    def _search_normalized(
+    def _search_exact(
         self,
         conn: Connection,
         sa: types.ModuleType,
@@ -394,10 +403,84 @@ class PostGISDataSource:
         fetch_limit: int,
     ) -> list[Feature]:
         """
+        Exact name search, with the type as a hint.
+
+        When no feature of that name has the hinted type: a name of the hinted type containing
+        the query ("Lac de Neuchâtel" for "Neuchâtel" as a lake), else the exact names of any
+        type, marked ("Emmental" guessed as a region is a valley). Both beat a fuzzy match of the
+        hinted type, which is likely another place.
+        """
+        features = self._search_normalized(conn, sa, cols, name, type_filter, fetch_limit)
+        # Not after a failed query (None): it says nothing of the types, and aborted the transaction.
+        if features is None:
+            return []
+        if features or not type_filter:
+            return features
+        exact_any_type = self._search_normalized(conn, sa, cols, name, None, fetch_limit)
+        if not exact_any_type:
+            return []
+        features = self._search_containing(conn, sa, cols, name, type_filter, fetch_limit)
+        if features is None:
+            return []
+        if not features:
+            features = exact_any_type
+            mark_type_hint_ignored(features)
+        return features
+
+    def _search_containing(
+        self,
+        conn: Connection,
+        sa: types.ModuleType,
+        cols: str,
+        name: str,
+        type_filter: list[str] | None,
+        fetch_limit: int,
+    ) -> list[Feature] | None:
+        """
+        Search the names that contain every word of the query, as the in-memory sources do.
+
+        By whole words, not by substring: "Au" is not in "Aubonne". The shortest names come first.
+
+        Returns None when the query failed, an empty list when it matched nothing.
+        """
+        type_clause, type_params = self._type_filter_sql(type_filter)
+        words = dict(enumerate(normalize_name(name).split()))
+        name_words = f"regexp_split_to_array({sql_folded_name(self._name_col)}, '\\s+')"
+        word_clause = " AND ".join(f":word_{i} = ANY({name_words})" for i in words)
+        sql = sa.text(f"""
+            SELECT {cols} FROM {self._table}
+            WHERE {word_clause}{type_clause}
+            ORDER BY length({self._name_col}), name, id
+            LIMIT :limit
+        """)  # noqa: S608
+        params: dict[str, Any] = {
+            **{f"word_{i}": word for i, word in words.items()},
+            "limit": fetch_limit,
+            **type_params,
+        }
+        try:
+            result = conn.execute(sql, params)
+            return [self._row_to_feature(row) for row in result]
+        except Exception:
+            logger.exception("Containing-name search failed for %r", name)
+            return None
+
+    def _search_normalized(
+        self,
+        conn: Connection,
+        sa: types.ModuleType,
+        cols: str,
+        name: str,
+        type_filter: list[str] | None,
+        fetch_limit: int,
+    ) -> list[Feature] | None:
+        """
         Exact accent- and case-insensitive search.
 
         The query is normalized in Python (``normalize_name``), the stored name folded the same
         way in SQL (``sql_folded_name``). The names written as the query come first.
+
+        Returns None when the query failed, an empty list when it matched nothing.
         """
         type_clause, type_params = self._type_filter_sql(type_filter)
         sql = sa.text(f"""
@@ -418,7 +501,7 @@ class PostGISDataSource:
             return [self._row_to_feature(row) for row in result]
         except Exception:
             logger.exception("Normalized search failed for %r", name)
-            return []
+            return None
 
     def _search_ilike(
         self,

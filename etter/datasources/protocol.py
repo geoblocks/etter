@@ -49,7 +49,12 @@ class GeoDataSource(Protocol):
             type: Optional type filter. Accepts a concrete type or a category
                   (e.g. "lake", "city", "water"); a category matches all concrete
                   types within it. When provided, only features of matching types
-                  are returned.
+                  are returned, unless the name matches exactly and no feature of
+                  that name has a matching type: the features of a matching type
+                  whose name contains it are then returned ("Lac de Neuchâtel" for
+                  "Neuchâtel" as a lake), else the type is a guess that turned out
+                  wrong, and the exact matches are returned, each with
+                  ``type_hint_ignored: True`` in its properties.
             max_results: Maximum number of results to return.
             geometry_format: Format of the features' geometries: "geojson" (default), "wkt",
                 "wkb" (hex-encoded) or "shapely", as ``apply_spatial_relation`` reads them.
