@@ -158,7 +158,7 @@ Transforms reference geometries into search areas.
   | 50–500 km² (city, medium region) | 5 000 m | −1 000 m |
   | ≥ 500 km² (canton, country) | 15 000 m | −2 000 m |
 
-  If `explicit_distance` is set (user stated "within 5km", "30 min walk", etc.), it always takes precedence. Fixed-width relations (`around`, `along`, banks, `on_shores_of`, `bordering`) and point or line references keep the relation's default distance.
+  If `explicit_distance` is set (user stated "within 5km", "30 min walk", etc.), it always takes precedence. Fixed-width relations (`along`, banks, `on_shores_of`, `bordering`) and point or line references keep the relation's default distance.
 - **Technology**: Uses `shapely` + `pyproj` internally, input is a WGS84 geometry as a GeoJSON dict, WKT or WKB (string or bytes) or a shapely geometry; output format is configurable (`"geojson"` dict, `"wkt"` string, `"wkb"` hex string, or `"shapely"` geometry).
 
 ---
@@ -200,7 +200,7 @@ Standard GeoJSON dictionary structure:
 | Category (`category=`) | Relations | Behavior |
 |------------------------|-----------|----------|
 | **`containment`** | `in` | Exact geometry match |
-| **`buffer`** | `near`, `around`, `along` | Circular/Linear buffer; for `near`, distance inferred from geometry area when not explicit |
+| **`buffer`** | `near`, `along` | Circular/Linear buffer; for `near`, distance inferred from geometry area when not explicit |
 | **`buffer`** (one-sided) | `left_bank`, `right_bank` | Buffer on one side of a linear feature relative to flow direction |
 | **`buffer`** (ring) | `on_shores_of`, `bordering` | Buffer - Original (Donut); fixed default width when not explicit |
 | **`buffer`** (erosion) | `in_the_heart_of` | Negative buffer (shrink); erosion depth inferred from geometry area when not explicit |

@@ -101,13 +101,13 @@ class SpatialRelation(BaseModel):
     """A spatial relationship between target and reference."""
 
     relation: str = Field(
-        description="Spatial relation keyword. Examples: 'in', 'near', 'around', 'north_of', "
+        description="Spatial relation keyword. Examples: 'in', 'near', 'north_of', "
         "'on_shores_of', 'in_the_heart_of', etc. Use the exact relation name from the available list."
     )
     category: RelationCategory = Field(
         description="Category of spatial relation. "
         "'containment' = exact boundary matching (in), "
-        "'buffer' = proximity or erosion operations (near, around, on_shores_of, in_the_heart_of, bordering), "
+        "'buffer' = proximity or erosion operations (near, on_shores_of, in_the_heart_of, bordering), "
         "'directional' = sector-based queries (north_of, south_of, east_of, west_of), "
         "'clipping' = clip reference to a directional half (northern_part_of, southern_part_of, etc.)"
     )
@@ -140,7 +140,7 @@ class GeoQuery(BaseModel):
         None,
         description="Buffer configuration for buffer and directional relations. "
         "Auto-generated with defaults by enrich_with_defaults() if not provided. "
-        "Required for 'near', 'around', 'north_of', etc. "
+        "Required for 'near', 'north_of', etc. "
         "Set to None for containment relations ('in').",
     )
     confidence_breakdown: ConfidenceScore = Field(description="Confidence scores for different aspects of the parse")
