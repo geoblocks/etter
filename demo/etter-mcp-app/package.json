@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.4",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "ol": "^10.11.0"
   },
   "devDependencies": {
